@@ -19,7 +19,9 @@
 /* Written by Ulrich Drepper <drepper@gnu.ai.mit.edu>.  */
 #define STDC_HEADERS 1
 
+#if defined(_WIN32) || defined(WIN32)
 #include "advwin32.h"
+#endif
 
 #ifdef HAVE_CONFIG_H
 # include <config.h>
@@ -38,7 +40,7 @@
 
 #include "md5.h"
 
-#ifdef WORDS_BIGENDIAN
+#if defined(WORDS_BIGENDIAN) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
 # define SWAP(n)							\
     (((n) << 24) | (((n) & 0xff00) << 8) | (((n) >> 8) & 0xff00) | ((n) >> 24))
 #else
