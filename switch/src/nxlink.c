@@ -1,9 +1,15 @@
 
 #include <switch.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <stdarg.h>
+#include <malloc.h>
 
 #include "diag.h"
+
+/* Limites do heap da libc, definidos pela libnx na inicializacao. */
+extern char *fake_heap_start;
+extern char *fake_heap_end;
 
 /* [Claude 16/12/2026] Log de diagnostico no SD (ver diag.h).
  * Sem nxlink (o caso normal ao abrir pelo Homebrew Menu), o stderr inteiro do jogo tambem vai
@@ -34,7 +40,11 @@ void avp_diag(const char *fmt, ...)
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
     svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
 
-    fprintf(g_diag, "[%7llu ms | mem %4llu/%4llu MB] ", (unsigned long long)ms,
+    struct mallinfo mi = mallinfo();
+    unsigned long long heapSize = (unsigned long long)(fake_heap_end - fake_heap_start);
+
+    fprintf(g_diag, "[%7llu ms | heap %4llu/%4llu MB | proc %4llu/%4llu MB] ", (unsigned long long)ms,
+            (unsigned long long)(mi.uordblks >> 20), heapSize >> 20,
             (unsigned long long)(used >> 20), (unsigned long long)(total >> 20));
     va_list ap;
     va_start(ap, fmt);
@@ -42,6 +52,16 @@ void avp_diag(const char *fmt, ...)
     va_end(ap);
     fputc('\n', g_diag);
     fflush(g_diag);
+}
+
+/* Chamado pelo operator new (diag_new.cpp) quando a alocacao falha. */
+void avp_diag_out_of_memory(const char *what, size_t bytes)
+{
+    struct mallinfo mi = mallinfo();
+    avp_diag("SEM MEMORIA: %s de %zu bytes (%zu MB) falhou; heap em uso %zu MB, livre no heap %zu MB",
+             what, bytes, bytes >> 20, (size_t)mi.uordblks >> 20, (size_t)mi.fordblks >> 20);
+    avp_diag("encerrando de forma limpa (sem abort) para nao derrubar o console");
+    exit(EXIT_FAILURE);
 }
 
 static FILE *open_log(FILE *reuse)
@@ -73,4 +93,5 @@ void setup_nxlink(void)
 
     avp_diag("AvP Switch - build de diagnostico %s %s", __DATE__, __TIME__);
     avp_diag("tipo de applet: %s", applet_type_name(appletGetAppletType()));
+    avp_diag("heap da libc: %llu MB", (unsigned long long)((fake_heap_end - fake_heap_start) >> 20));
 }

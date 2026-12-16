@@ -326,6 +326,10 @@ export OFILES 	:=	src/avp/ai_sight.o \
 					src/win95/zsp.o \
 					src/winapi.o
 
+# --- Bloco do Claude (objetos novos do Claude) ---
+OFILES	+=	src/diag_new.o
+# --- fim do bloco do Claude ---
+
 export OBJ := $(OFILES)
 export HFILES_BIN	:=	$(addsuffix .h,$(subst .,_,$(BINFILES)))
 
