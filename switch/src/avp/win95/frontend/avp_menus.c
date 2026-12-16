@@ -31,6 +31,7 @@
 #include "avp_menugfx.hpp"
 #include "avp_intro.h"
 #include "fmv.h"
+#include "diag.h" /* [Claude 16/12/2026] log de diagnostico no SD */
 
 /* used to get file time */
 #include <sys/types.h>
@@ -2284,6 +2285,12 @@ static void ActUponUsersInput(void)
 				}
 			}
 			
+#if defined(__SWITCH__)
+			/* [Claude 16/12/2026] diagnostico da tela de configuracao de controles */
+			if (selectedKey != -1)
+				avp_diag("controles: capturado codigo %d para o item %d (coluna %s)", selectedKey,
+				         AvPMenus.CurrentlySelectedElement - 2, AvPMenus.ChangingPrimaryConfig ? "primaria" : "secundaria");
+#endif
 			if (AvPMenus.ChangingPrimaryConfig)
 			{
 				if (selectedKey!=-1)

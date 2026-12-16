@@ -1904,6 +1904,12 @@ static void main_loop(void) {
 			return;
 
 		case -1:
+#if defined(__SWITCH__)
+			/* [Claude 16/12/2026] "Sair" no menu principal: antes o laco parava num estado vazio
+			 * (a tela congelava sem travar). No Switch volta ao Homebrew Menu; o atexit fecha o SDL. */
+			avp_diag("menu: Sair escolhido, voltando ao Homebrew Menu");
+			exit(EXIT_SUCCESS);
+#endif
 			printf("You can't exit the game!\n");
 			main_loop_state = 0;
 			return;
