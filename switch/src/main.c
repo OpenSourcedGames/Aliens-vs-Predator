@@ -346,7 +346,27 @@ void LoadDeviceAndVideoModePreferences()
 {
 	FILE *fp;
 	int mode;
-	
+
+#if defined(__SWITCH__)
+	/* [Claude 16/12/2026] No Switch o padrao e a resolucao nativa da tela: 1280x720 no portatil e
+	 * 1920x1080 no dock (o padrao antigo era 640x480 ampliado). Arquivo de preferencia proprio, para
+	 * ignorar o AvP_TempVideo.cfg salvo pelas builds anteriores. */
+	fp = OpenGameFile("AvP_SwitchVideo.cfg", FILEMODE_READONLY, FILETYPE_CONFIG);
+	if (fp != NULL) {
+		if (fscanf(fp, "%d", &mode) == 1 && mode >= 0 && mode < TotalVideoModes) {
+			fclose(fp);
+			CurrentVideoMode = mode;
+			avp_diag("video: modo salvo %dx%d", VideoModeList[mode].w, VideoModeList[mode].h);
+			return;
+		}
+		fclose(fp);
+	}
+	CurrentVideoMode = avp_switch_docked() ? 9 : 5; /* 1920x1080 : 1280x720 */
+	avp_diag("video: padrao nativo %dx%d (%s)", VideoModeList[CurrentVideoMode].w,
+	         VideoModeList[CurrentVideoMode].h, avp_switch_docked() ? "dock" : "portatil");
+	return;
+#endif
+
 	fp = OpenGameFile("AvP_TempVideo.cfg", FILEMODE_READONLY, FILETYPE_CONFIG);
 	
 	if (fp != NULL) {
@@ -393,7 +413,11 @@ void SaveDeviceAndVideoModePreferences()
 {
 	FILE *fp;
 	
+#if defined(__SWITCH__)
+	fp = OpenGameFile("AvP_SwitchVideo.cfg", FILEMODE_WRITEONLY, FILETYPE_CONFIG);
+#else
 	fp = OpenGameFile("AvP_TempVideo.cfg", FILEMODE_WRITEONLY, FILETYPE_CONFIG);
+#endif
 	if (fp != NULL) {
 		fprintf(fp, "%d\n", CurrentVideoMode);
 		fclose(fp);
@@ -1409,7 +1433,35 @@ void CheckForWindowsMessages()
 		
 		numbuttons = SDL_JoystickNumButtons(joy);
 		if (numbuttons > 16) numbuttons = 16;
-		
+
+#if defined(__SWITCH__)
+		/* [Claude 16/12/2026] Nos menus, A confirma (Enter) e B volta (Esc), como em qualquer jogo
+		 * do Switch. Ordem dos botoes no SDL do Switch: 0=A 1=B 2=X 3=Y 4=L3 5=R3 6=L 7=R 8=ZL 9=ZR
+		 * 10=+ 11=- 12..15=direcional (esq, cima, dir, baixo). */
+		{
+			int inMenus = (main_loop_state != 5 || InGameMenusAreRunning());
+			static int prevA = 0, prevB = 0, diagButtons = 0;
+			int a = numbuttons > 0 && SDL_JoystickGetButton(joy, 0);
+			int b = numbuttons > 1 && SDL_JoystickGetButton(joy, 1);
+
+			for (x = 0; x < numbuttons && diagButtons < 24; x++) {
+				if (SDL_JoystickGetButton(joy, x) && !KeyboardInput[KEY_JOYSTICK_BUTTON_1+x]) {
+					avp_diag("controle: botao SDL %d (KEY_JOYSTICK_BUTTON_%d) %s", x, x + 1,
+					         inMenus ? "no menu" : "no jogo");
+					diagButtons++;
+				}
+			}
+			if (inMenus) {
+				if (a && !prevA) { KeyboardInput[KEY_CR] = 1; DebouncedKeyboardInput[KEY_CR] = 1; DebouncedGotAnyKey = 1; }
+				if (!a && prevA) KeyboardInput[KEY_CR] = 0;
+				if (b && !prevB) { KeyboardInput[KEY_ESCAPE] = 1; DebouncedKeyboardInput[KEY_ESCAPE] = 1; DebouncedGotAnyKey = 1; }
+				if (!b && prevB) KeyboardInput[KEY_ESCAPE] = 0;
+			}
+			prevA = a;
+			prevB = b;
+		}
+#endif
+
 		for (x = 0; x < numbuttons; x++) {
 			if (SDL_JoystickGetButton(joy, x)) {
 				GotAnyKey = 1;

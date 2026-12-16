@@ -54,6 +54,11 @@ void avp_diag(const char *fmt, ...)
     fflush(g_diag);
 }
 
+int avp_switch_docked(void)
+{
+    return appletGetOperationMode() == AppletOperationMode_Console;
+}
+
 /* Chamado pelo operator new (diag_new.cpp) quando a alocacao falha. */
 void avp_diag_out_of_memory(const char *what, size_t bytes)
 {

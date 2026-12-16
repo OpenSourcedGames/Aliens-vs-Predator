@@ -612,6 +612,69 @@ PLAYER_INPUT_CONFIGURATION DefaultAlienInputPrimaryConfig =
 	KEY_TAB,
 };
 #endif
+
+#if defined(__SWITCH__)
+/* [Claude 16/12/2026] Controle no Switch (Joy-Con, Pro Controller ou DualSense pelo Atmosphere).
+ * A configuracao secundaria original so tinha teclado numerico e mouse, entao nenhum botao do
+ * controle disparava ou pulava. Numeracao (SDL do Switch, +1): A=1 B=2 X=3 Y=4 L3=5 R3=6 L=7 R=8
+ * ZL=9 ZR=10 (+ e - ficam com Esc e Enter no main.c) e direcional esq=13 cima=14 dir=15 baixo=16.
+ * Movimento e mira continuam nos analogicos. Perfis criados antes guardam a configuracao antiga:
+ * use "restaurar padrao" nos controles ou crie um perfil novo. */
+#define SW_A   KEY_JOYSTICK_BUTTON_1
+#define SW_B   KEY_JOYSTICK_BUTTON_2
+#define SW_X   KEY_JOYSTICK_BUTTON_3
+#define SW_Y   KEY_JOYSTICK_BUTTON_4
+#define SW_L3  KEY_JOYSTICK_BUTTON_5
+#define SW_R3  KEY_JOYSTICK_BUTTON_6
+#define SW_L   KEY_JOYSTICK_BUTTON_7
+#define SW_R   KEY_JOYSTICK_BUTTON_8
+#define SW_ZL  KEY_JOYSTICK_BUTTON_9
+#define SW_ZR  KEY_JOYSTICK_BUTTON_10
+#define SW_DL  KEY_JOYSTICK_BUTTON_13
+#define SW_DU  KEY_JOYSTICK_BUTTON_14
+#define SW_DR  KEY_JOYSTICK_BUTTON_15
+#define SW_DD  KEY_JOYSTICK_BUTTON_16
+
+PLAYER_INPUT_CONFIGURATION DefaultMarineInputSecondaryConfig =
+{
+	KEY_VOID, KEY_VOID, KEY_VOID, KEY_VOID,	// Forward, Backward, Left, Right (analogico)
+	KEY_VOID, KEY_VOID, KEY_VOID,			// Strafe, StrafeLeft, StrafeRight (analogico)
+	KEY_NUMPAD8, KEY_NUMPAD2, SW_R3,		// LookUp, LookDown, CentreView
+	SW_L3, SW_A, SW_B,						// Walk, Crouch, Jump
+	SW_Y,									// Operate
+	SW_ZR, SW_ZL,							// FirePrimaryWeapon, FireSecondaryWeapon
+	{SW_R}, {SW_L}, {SW_X},					// NextWeapon, PreviousWeapon, FlashbackWeapon
+	{SW_DU}, {SW_DD}, {SW_DL}, {SW_DR},		// ImageIntensifier, ThrowFlare, Jetpack, Taunt
+	{KEY_VOID}, {KEY_VOID}, {KEY_VOID}, {KEY_VOID}
+};
+
+PLAYER_INPUT_CONFIGURATION DefaultPredatorInputSecondaryConfig =
+{
+	KEY_VOID, KEY_VOID, KEY_VOID, KEY_VOID,
+	KEY_VOID, KEY_VOID, KEY_VOID,
+	KEY_NUMPAD8, KEY_NUMPAD2, SW_R3,		// LookUp, LookDown, CentreView
+	SW_L3, SW_A, SW_B,						// Walk, Crouch, Jump
+	SW_Y,									// Operate
+	SW_ZR, SW_ZL,							// FirePrimaryWeapon, FireSecondaryWeapon
+	{SW_R}, {SW_L}, {SW_X},					// NextWeapon, PreviousWeapon, FlashbackWeapon
+	{SW_DU}, {SW_DD},						// Cloak, CycleVisionMode
+	{SW_DR}, {SW_DL},						// ZoomIn, ZoomOut
+	{KEY_VOID}, {KEY_VOID}, {KEY_VOID},		// GrapplingHook, RecallDisk, Taunt (teclado)
+	{KEY_VOID}, KEY_VOID, KEY_VOID, KEY_VOID
+};
+
+PLAYER_INPUT_CONFIGURATION DefaultAlienInputSecondaryConfig =
+{
+	KEY_VOID, KEY_VOID, KEY_VOID, KEY_VOID,
+	KEY_VOID, KEY_VOID, KEY_VOID,
+	KEY_NUMPAD8, KEY_NUMPAD2, SW_R3,		// LookUp, LookDown, CentreView
+	SW_L3, SW_A, SW_B,						// Walk, Crouch, Jump
+	SW_Y,									// Operate
+	SW_ZR, SW_ZL,							// FirePrimaryWeapon (garras), FireSecondaryWeapon (cauda)
+	{SW_DU}, {SW_DR},						// AlternateVision, Taunt
+	{KEY_VOID}, {KEY_VOID}, {KEY_VOID}, {KEY_VOID}
+};
+#else
 PLAYER_INPUT_CONFIGURATION DefaultMarineInputSecondaryConfig =
 {
 	KEY_VOID,			// Forward;
@@ -728,6 +791,7 @@ PLAYER_INPUT_CONFIGURATION DefaultAlienInputSecondaryConfig =
     {KEY_VOID},
     {KEY_VOID}
 };
+#endif /* __SWITCH__ */
 
 
 CONTROL_METHODS ControlMethods =

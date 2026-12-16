@@ -13,6 +13,9 @@ extern "C" {
 
 void avp_diag(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
+/* 1 se o Switch esta no dock (TV), 0 no modo portatil. */
+int avp_switch_docked(void);
+
 #ifdef __cplusplus
 }
 #endif
