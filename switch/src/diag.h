@@ -16,6 +16,10 @@ void avp_diag(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 /* 1 se o Switch esta no dock (TV), 0 no modo portatil. */
 int avp_switch_docked(void);
 
+/* Botoes de todos os controles conectados, lidos pela libnx. Bit 0=A 1=B 2=X 3=Y 4=L3 5=R3
+ * 6=L 7=R 8=ZL 9=ZR 10=+ 11=- 12=esquerda 13=cima 14=direita 15=baixo (direcional). */
+unsigned avp_switch_buttons(void);
+
 #ifdef __cplusplus
 }
 #endif

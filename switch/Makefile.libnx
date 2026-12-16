@@ -63,10 +63,9 @@ CFLAGS		+=	-std=gnu17 -fcommon -Wno-error=incompatible-pointer-types -Wno-error=
 				-Wno-error=int-conversion -Wno-error=declaration-missing-parameter-type -Wno-error=return-mismatch
 CXXFLAGS	+=	-std=gnu++17 -fpermissive -Wno-error=narrowing
 
-# [Claude 16/12/2026] Video (FMV/Bink): bink.c usa a API do FFmpeg de 2019, removida no FFmpeg 7.1.
-# Enquanto o Codex nao moderniza, NO_FMV=1 (padrao) troca bink.o por um stub sem video.
-# Para o codigo real: make -f Makefile.libnx NO_FMV=0
-NO_FMV		?=	1
+# [Claude 16/12/2026] Video e musica (Bink): bink.c foi reescrito para o FFmpeg 7.1 e e o padrao.
+# NO_FMV=1 volta ao stub sem video nem musica (bink_stub.c), util para isolar problemas.
+NO_FMV		?=	0
 ifeq ($(NO_FMV),1)
 BINK_OBJ	:=	src/bink_stub.o
 else
@@ -76,7 +75,9 @@ endif
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS	:=	`sdl2-config --libs` -lopenal -lswresample -lswscale -lavformat -lavcodec -lavutil -lz -lm -lbz2
+LIBS	:=	`sdl2-config --libs` -lopenal \
+			$(shell aarch64-none-elf-pkg-config --static --libs libavformat libavcodec libswscale libswresample libavutil) \
+			-lz -lm -lbz2 -lnx
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing

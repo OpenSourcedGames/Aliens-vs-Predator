@@ -374,6 +374,14 @@ static char *FixFilename(const char *filename, const char *prefix, int force)
 	return f;
 }
 
+/* [Claude 16/12/2026] Caminho completo (malloc, o chamador libera) de um arquivo de dados do jogo,
+ * com o mesmo tratamento de OpenGameFile: barras unificadas e nome em minusculas. Usado pelo
+ * bink.c, porque o FFmpeg abre arquivos pelo caminho e nao pelo FILE*. */
+char *GetGameFilePath(const char *filename)
+{
+	return FixFilename(filename, global_dir, 1);
+}
+
 /*
 Open a file of type type, with mode mode.
 

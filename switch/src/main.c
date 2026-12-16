@@ -1435,35 +1435,40 @@ void CheckForWindowsMessages()
 		if (numbuttons > 16) numbuttons = 16;
 
 #if defined(__SWITCH__)
-		/* [Claude 16/12/2026] Nos menus, A confirma (Enter) e B volta (Esc), como em qualquer jogo
-		 * do Switch. Ordem dos botoes no SDL do Switch: 0=A 1=B 2=X 3=Y 4=L3 5=R3 6=L 7=R 8=ZL 9=ZR
-		 * 10=+ 11=- 12..15=direcional (esq, cima, dir, baixo). */
+		/* [Claude 16/12/2026] Os botoes vem direto da libnx (avp_switch_buttons), porque a numeracao
+		 * do SDL nao era a esperada: no teste, o botao de confirmar chegou como "SDL 11" e o
+		 * mapeamento padrao (ZR = botao 10...) nao disparava nada. Ordem fixa da libnx:
+		 * 0=A 1=B 2=X 3=Y 4=L3 5=R3 6=L 7=R 8=ZL 9=ZR 10=+ 11=- 12..15=direcional (esq, cima, dir, baixo).
+		 * Nos menus, A confirma (Enter) e B volta (Esc). */
+		static const char *swNames[16] = { "A", "B", "X", "Y", "L3", "R3", "L", "R", "ZL", "ZR",
+		                                   "+", "-", "esquerda", "cima", "direita", "baixo" };
+		unsigned swButtons = avp_switch_buttons();
 		{
+			static unsigned prevButtons = 0;
+			static int diagButtons = 0;
 			int inMenus = (main_loop_state != 5 || InGameMenusAreRunning());
-			static int prevA = 0, prevB = 0, diagButtons = 0;
-			int a = numbuttons > 0 && SDL_JoystickGetButton(joy, 0);
-			int b = numbuttons > 1 && SDL_JoystickGetButton(joy, 1);
+			unsigned pressed = swButtons & ~prevButtons;
 
-			for (x = 0; x < numbuttons && diagButtons < 24; x++) {
-				if (SDL_JoystickGetButton(joy, x) && !KeyboardInput[KEY_JOYSTICK_BUTTON_1+x]) {
-					avp_diag("controle: botao SDL %d (KEY_JOYSTICK_BUTTON_%d) %s", x, x + 1,
-					         inMenus ? "no menu" : "no jogo");
+			for (x = 0; x < 16 && diagButtons < 60; x++) {
+				if (pressed & (1u << x)) {
+					avp_diag("controle: %s (KEY_JOYSTICK_BUTTON_%d) %s", swNames[x], x + 1, inMenus ? "no menu" : "no jogo");
 					diagButtons++;
 				}
 			}
 			if (inMenus) {
-				if (a && !prevA) { KeyboardInput[KEY_CR] = 1; DebouncedKeyboardInput[KEY_CR] = 1; DebouncedGotAnyKey = 1; }
-				if (!a && prevA) KeyboardInput[KEY_CR] = 0;
-				if (b && !prevB) { KeyboardInput[KEY_ESCAPE] = 1; DebouncedKeyboardInput[KEY_ESCAPE] = 1; DebouncedGotAnyKey = 1; }
-				if (!b && prevB) KeyboardInput[KEY_ESCAPE] = 0;
+				if (pressed & 1u) { KeyboardInput[KEY_CR] = 1; DebouncedKeyboardInput[KEY_CR] = 1; DebouncedGotAnyKey = 1; }
+				if (pressed & 2u) { KeyboardInput[KEY_ESCAPE] = 1; DebouncedKeyboardInput[KEY_ESCAPE] = 1; DebouncedGotAnyKey = 1; }
 			}
-			prevA = a;
-			prevB = b;
+			prevButtons = swButtons;
 		}
+		numbuttons = 16;
+#define AVP_JOY_BUTTON(i) ((swButtons >> (i)) & 1u)
+#else
+#define AVP_JOY_BUTTON(i) SDL_JoystickGetButton(joy, (i))
 #endif
 
 		for (x = 0; x < numbuttons; x++) {
-			if (SDL_JoystickGetButton(joy, x)) {
+			if (AVP_JOY_BUTTON(x)) {
 				GotAnyKey = 1;
 				if(KEY_JOYSTICK_BUTTON_1+x == KEY_JOYSTICK_BUTTON_12)
 				{
@@ -2048,6 +2053,13 @@ static int MainGame_Update(void) {
 				MaintainHUD();
 				
 				CheckCDAndChooseTrackIfNeeded();
+#if defined(__SWITCH__)
+				{
+					/* [Claude 16/12/2026] alimenta a musica da fase (faixas Bink, ver cdplayer.c) */
+					extern void CDDA_Management(void);
+					CDDA_Management();
+				}
+#endif
 				
 				if(InGameMenusAreRunning() && ( (AvP.Network!=I_No_Network && netGameData.skirmishMode) || (AvP.Network==I_No_Network)) ) {
 					SoundSys_StopAll();

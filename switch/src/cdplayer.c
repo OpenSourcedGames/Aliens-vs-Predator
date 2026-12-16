@@ -157,6 +157,134 @@ void CDDA_SwitchOn()
 */	
 }
 
+#elif defined(__SWITCH__)
+
+/* [Claude 16/12/2026] Musica das fases no Switch.
+ * O jogo pede "faixas de CD" (CD Tracks.txt: 1..15). Na versao Classic da Steam essas faixas sao
+ * os arquivos FMVs/NN Nome.bik ("01 Marine Music 1.bik" ... "15 Earthbound.bik"), tocados aqui
+ * pelo decodificador Bink. O SDL2 nao tem CD-ROM, entao o port original ficava sem musica. */
+#include <dirent.h>
+#include <strings.h>
+#include "diag.h"
+#include "bink.h"
+
+extern char *GetGameFilePath(const char *filename);
+
+static int CDDAOn = 1;
+static int CDDAPlaying = 0;
+static int CDDAVolume = CDDA_VOLUME_DEFAULT;
+static int CDDATrackNow = 0;
+
+static int FindTrackFile(int track, char *out, size_t outSize)
+{
+	char prefix[8];
+	char *dirPath = GetGameFilePath("fmvs");
+	DIR *dir = opendir(dirPath);
+	int found = 0;
+
+	snprintf(prefix, sizeof(prefix), "%02d ", track);
+	if (dir != NULL) {
+		struct dirent *e;
+		while ((e = readdir(dir)) != NULL) {
+			size_t n = strlen(e->d_name);
+			if (strncmp(e->d_name, prefix, 3) == 0 && n > 4 && strcasecmp(e->d_name + n - 4, ".bik") == 0) {
+				snprintf(out, outSize, "fmvs/%s", e->d_name);
+				found = 1;
+				break;
+			}
+		}
+		closedir(dir);
+	}
+	if (!found)
+		avp_diag("musica: faixa %d nao encontrada em %s", track, dirPath);
+	free(dirPath);
+	return found;
+}
+
+static void PlayTrack(int track, int loop)
+{
+	char file[256];
+
+	CDDA_Stop();
+	if (!CDDAOn || track <= 0)
+		return;
+	if (!FindTrackFile(track, file, sizeof(file)))
+		return;
+	if (StartMusicBink(file, loop ? TRUE : FALSE)) {
+		CDDAPlaying = 1;
+		CDDATrackNow = track;
+		avp_diag("musica: tocando faixa %d (%s)%s", track, file, loop ? " em repeticao" : "");
+	}
+}
+
+void CheckCDVolume()
+{
+}
+
+void CDDA_Start()
+{
+	CDDAOn = 1;
+}
+
+void CDDA_End()
+{
+	CDDA_Stop();
+}
+
+void CDDA_ChangeVolume(int volume)
+{
+	if (volume >= CDDA_VOLUME_MIN && volume <= CDDA_VOLUME_MAX)
+		CDDAVolume = volume;
+}
+
+int CDDA_CheckNumberOfTracks()
+{
+	return 15;
+}
+
+int CDDA_IsOn()
+{
+	return CDDAOn;
+}
+
+int CDDA_IsPlaying()
+{
+	return CDDAPlaying;
+}
+
+void CDDA_Play(int CDDATrack)
+{
+	PlayTrack(CDDATrack, 0);
+}
+
+void CDDA_PlayLoop(int CDDATrack)
+{
+	PlayTrack(CDDATrack, 1);
+}
+
+void CDDA_Stop()
+{
+	if (CDDAPlaying)
+		EndMusicBink();
+	CDDAPlaying = 0;
+}
+
+void CDDA_SwitchOn()
+{
+	CDDAOn = 1;
+}
+
+/* Chamado a cada quadro pelo laco do jogo: alimenta o audio e marca o fim da faixa, para que
+ * CheckCDAndChooseTrackIfNeeded escolha a proxima. */
+void CDDA_Management()
+{
+	if (CDDAPlaying && !PlayMusicBink(CDDAVolume)) {
+		avp_diag("musica: fim da faixa %d", CDDATrackNow);
+		EndMusicBink();
+		CDDAPlaying = 0;
+	}
+}
+
 #else
 
 // What's a CD?

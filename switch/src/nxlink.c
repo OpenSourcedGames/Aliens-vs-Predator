@@ -59,6 +59,31 @@ int avp_switch_docked(void)
     return appletGetOperationMode() == AppletOperationMode_Console;
 }
 
+unsigned avp_switch_buttons(void)
+{
+    static PadState pad;
+    static int ready = 0;
+    static const u64 map[16] = {
+        HidNpadButton_A, HidNpadButton_B, HidNpadButton_X, HidNpadButton_Y,
+        HidNpadButton_StickL, HidNpadButton_StickR, HidNpadButton_L, HidNpadButton_R,
+        HidNpadButton_ZL, HidNpadButton_ZR, HidNpadButton_Plus, HidNpadButton_Minus,
+        HidNpadButton_Left, HidNpadButton_Up, HidNpadButton_Right, HidNpadButton_Down,
+    };
+    if (!ready) {
+        /* O SDL ja configurou a entrada; padInitializeAny junta o portatil e o controle 1..8. */
+        padConfigureInput(8, HidNpadStyleSet_NpadStandard);
+        padInitializeAny(&pad);
+        ready = 1;
+    }
+    padUpdate(&pad);
+    u64 held = padGetButtons(&pad);
+    unsigned out = 0;
+    for (unsigned i = 0; i < 16; i++)
+        if (held & map[i])
+            out |= 1u << i;
+    return out;
+}
+
 /* Chamado pelo operator new (diag_new.cpp) quando a alocacao falha. */
 void avp_diag_out_of_memory(const char *what, size_t bytes)
 {
