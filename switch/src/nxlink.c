@@ -77,9 +77,45 @@ static FILE *open_log(FILE *reuse)
     return NULL;
 }
 
+/* Em modo applet (Album) o heap da libc tem ~219 MB e o Mesa tira dele tambem a memoria da GPU.
+ * Nos testes de 16/12/2026 o jogo ja ocupava 178 MB antes do menu e caiu em pontos diferentes a cada
+ * carga de fase, derrubando o console. Aqui o jogo explica na tela como abrir em modo de titulo e sai.
+ * Para testar mesmo assim (ex.: medir reducao de memoria), crie o arquivo vazio
+ * sdmc:/switch/avp/permitir_applet */
+static void refuse_applet_mode(void)
+{
+    consoleInit(NULL);
+    padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+    PadState pad;
+    padInitializeDefault(&pad);
+
+    printf("\n\n  Aliens versus Predator Gold\n\n");
+    printf("  O jogo foi aberto em MODO APPLET (pelo Album), que tem pouca memoria.\n");
+    printf("  Nesse modo ele nao consegue carregar as fases e pode travar o console.\n\n");
+    printf("  Como abrir corretamente (modo de titulo):\n");
+    printf("   1. Volte ao menu HOME.\n");
+    printf("   2. SEGURE o botao R e abra qualquer jogo instalado.\n");
+    printf("   3. Continue segurando R ate aparecer o Homebrew Menu.\n");
+    printf("   4. Abra o AvP Gold por ali.\n\n");
+    printf("  Pressione + para sair.\n");
+    consoleUpdate(NULL);
+
+    while (appletMainLoop()) {
+        padUpdate(&pad);
+        if (padGetButtonsDown(&pad) & HidNpadButton_Plus)
+            break;
+        consoleUpdate(NULL);
+    }
+    consoleExit(NULL);
+}
+
 void setup_nxlink(void)
 {
     g_t0 = armGetSystemTick();
+
+    /* Guarda o log da execucao anterior antes de criar o novo. */
+    remove("sdmc:/switch/avp/avp_log_anterior.txt");
+    rename("sdmc:/switch/avp/avp_log.txt", "sdmc:/switch/avp/avp_log_anterior.txt");
 
     socketInitializeDefault();
     if (nxlinkStdio() < 0) {
@@ -92,6 +128,19 @@ void setup_nxlink(void)
     }
 
     avp_diag("AvP Switch - build de diagnostico %s %s", __DATE__, __TIME__);
-    avp_diag("tipo de applet: %s", applet_type_name(appletGetAppletType()));
+    AppletType at = appletGetAppletType();
+    avp_diag("tipo de applet: %s", applet_type_name(at));
     avp_diag("heap da libc: %llu MB", (unsigned long long)((fake_heap_end - fake_heap_start) >> 20));
+
+    if (at != AppletType_Application && at != AppletType_SystemApplication) {
+        FILE *allow = fopen("sdmc:/switch/avp/permitir_applet", "r");
+        if (allow != NULL) {
+            fclose(allow);
+            avp_diag("modo applet PERMITIDO pelo arquivo permitir_applet (teste de memoria)");
+        } else {
+            avp_diag("modo applet recusado: mostrando instrucoes e saindo");
+            refuse_applet_mode();
+            exit(EXIT_SUCCESS);
+        }
+    }
 }

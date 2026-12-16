@@ -573,6 +573,9 @@ int PlatPlaySound(int activeIndex)
 		return 0;
 	}
 	if (!GameSounds[si].loaded) {
+		static int diagNotLoaded = 0;
+		if (diagNotLoaded++ < 8)
+			avp_diag("som: pedido para tocar sid=%d, mas o som NAO esta carregado", si);
 		return 0;
 	}
 
@@ -619,6 +622,22 @@ int PlatPlaySound(int activeIndex)
 	
 	if (!ActiveSounds[activeIndex].paused) {
 		alSourcePlay (ActiveSounds[activeIndex].ds3DBufferP);
+
+		/* [Claude 16/12/2026] diagnostico: os 12 primeiros sons tocados */
+		{
+			static int diagPlays = 0;
+			if (diagPlays < 12) {
+				ALint state = 0;
+				ALenum err = alGetError();
+				alGetSourcei(ActiveSounds[activeIndex].ds3DBufferP, AL_SOURCE_STATE, &state);
+				avp_diag("som: tocar #%d sid=%d (%s) fonte=%u buffer=%u vol=%d 3d=%d erroAL=0x%x estado=0x%x",
+				         diagPlays, si, GameSounds[si].wavName ? GameSounds[si].wavName : "?",
+				         (unsigned)ActiveSounds[activeIndex].ds3DBufferP, (unsigned)GameSounds[si].dsBufferP,
+				         ActiveSounds[activeIndex].volume, ActiveSounds[activeIndex].threedee,
+				         (unsigned)err, (unsigned)state);
+				diagPlays++;
+			}
+		}
 
 #ifdef OPENAL_DEBUG		
 		if (ActiveSounds[activeIndex].loop) {
@@ -676,6 +695,11 @@ int PlatChangeGlobalVolume(int volume)
 	}
 	
 	alListenerf(AL_GAIN, vol_to_gain_table[volume]);
+	{
+		static int diagVol = 0;
+		if (diagVol++ < 6)
+			avp_diag("som: volume global = %d (ganho %.4f)", volume, vol_to_gain_table[volume]);
+	}
 
 	return 1;
 }
@@ -1085,15 +1109,21 @@ static int LoadWAV( ALvoid* data, ALvoid** bufferPtr, ALushort* format, ALushort
 	FormatChunk fmtChunk;
 	DataChunk   dataChunk;
 
+	static int diagWavFail = 0, diagWavOk = 0;
 	if( !SimpleLoadWAV( (unsigned char*)data, &fmtChunk, &dataChunk ) ) {
 printf("WAV DEBUG: file didn't parse\n");
+		if (diagWavFail++ < 10) avp_diag("som: WAV nao reconhecido (cabecalho RIFF/fmt/data)");
 		return 0;
 	}
-	
+
 	if( fmtChunk.wFormatTag != 1 ) {
 printf("WAV DEBUG: got format tag %d\n", fmtChunk.wFormatTag );
+		if (diagWavFail++ < 10) avp_diag("som: WAV com formato %d (so PCM=1 e suportado)", fmtChunk.wFormatTag);
 		return 0;
 	}
+	if (diagWavOk++ < 3)
+		avp_diag("som: WAV ok: %u Hz, %u canal(is), %u bits, %u bytes", (unsigned)fmtChunk.dwSamplesPerSec,
+		         (unsigned)fmtChunk.wChannels, (unsigned)fmtChunk.wBitsPerSample, (unsigned)dataChunk.dwLength);
 	
 	if( fmtChunk.wBitsPerSample == 8 ) {
 		if( fmtChunk.wChannels == 1 ) {

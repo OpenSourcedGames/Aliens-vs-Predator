@@ -1781,10 +1781,13 @@ int main(int argc, char *argv[])
 
 	WindowWidth = VideoModeList[CurrentVideoMode].w;
 	WindowHeight = VideoModeList[CurrentVideoMode].h;
+	avp_diag("inicio: antes do contexto grafico (%dx%d)", WindowWidth, WindowHeight);
 	SetOGLVideoMode(0, 0);
+	avp_diag("inicio: depois de SetOGLVideoMode (janela + contexto GL)");
 	SetSoftVideoMode(640, 480, 16);
-	
+
 	InitialVideoMode();
+	avp_diag("inicio: depois de InitialVideoMode");
 
 	/* Env_List can probably be removed */
 	Env_List[0]->main = LevelName;
