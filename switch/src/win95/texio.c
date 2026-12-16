@@ -891,7 +891,9 @@ void SpriteResizing(SHAPEHEADER *sptr)
 
 				else {
 
-					txf_imageptr = &txaf->txf_image;
+					/* [Claude 16/12/2026] "64HACK" do port x86_64: txf_image e intptr_t, mas aqui so se
+					 * le o indice 0 (num_images == 1), entao o cast e correto em little-endian (AArch64). */
+					txf_imageptr = (int *) &txaf->txf_image;
 					num_images = 1;
 
 					txf_uvarrayptr = &txaf->txf_uvdata;

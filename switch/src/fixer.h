@@ -38,6 +38,18 @@
 
 #include "files.h"
 
+/* [Claude 16/12/2026] Em C++ os cabecalhos da biblioteca padrao precisam entrar ANTES das macros
+ * min/max (e fora do extern "C"); senao o GCC 16 falha em <limits> e <algorithm> com centenas de
+ * erros. As guardas de inclusao impedem que sejam relidos depois. */
+#ifdef __cplusplus
+/* extern "C++" porque varios .cpp incluem este arquivo dentro de um bloco extern "C". */
+extern "C++" {
+#include <algorithm>
+#include <limits>
+#include <cmath>
+}
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif

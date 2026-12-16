@@ -56,10 +56,27 @@ CFLAGS	+=	-D__SWITCH__ $(INCLUDES) `sdl2-config --cflags`
 
 CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions
 
+# [Claude 16/12/2026] Ajustes para o GCC 16 do devkitA64 (o codigo e de 2019):
+#  - C23 e o padrao novo e trata f() como f(void); o codigo antigo declara f() e chama f(x).
+#  - GCC 14+ transformou em ERRO varias coisas que eram aviso. Mantidas como aviso ate serem limpas.
+CFLAGS		+=	-std=gnu17 -fcommon -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration \
+				-Wno-error=int-conversion -Wno-error=declaration-missing-parameter-type -Wno-error=return-mismatch
+CXXFLAGS	+=	-std=gnu++17 -fpermissive -Wno-error=narrowing
+
+# [Claude 16/12/2026] Video (FMV/Bink): bink.c usa a API do FFmpeg de 2019, removida no FFmpeg 7.1.
+# Enquanto o Codex nao moderniza, NO_FMV=1 (padrao) troca bink.o por um stub sem video.
+# Para o codigo real: make -f Makefile.libnx NO_FMV=0
+NO_FMV		?=	1
+ifeq ($(NO_FMV),1)
+BINK_OBJ	:=	src/bink_stub.o
+else
+BINK_OBJ	:=	src/bink.o
+endif
+
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS	:=	`sdl2-config --libs` -L../openal-soft/lib -lopenal-soft -lswresample -lswscale -lavformat -lavcodec -lavutil -lz -lm -lbz2
+LIBS	:=	`sdl2-config --libs` -lopenal -lswresample -lswscale -lavformat -lavcodec -lavutil -lz -lm -lbz2
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
@@ -234,7 +251,7 @@ export OFILES 	:=	src/avp/ai_sight.o \
 					src/avp/win95/system.o \
 					src/avp/win95/usr_io.o \
 					src/avp/win95/vision.o \
-					src/bink.o \
+					$(BINK_OBJ) \
 					src/cdplayer.o \
 					src/files.o \
 					src/fmv.o \

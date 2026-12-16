@@ -15,6 +15,11 @@
 #endif
 
 
+/* [Claude 16/12/2026] GLclampd e tipo do OpenGL desktop; os cabecalhos GLES2 do Switch nao o definem. */
+#if defined(USE_OPENGL_ES) && !defined(GLclampd)
+typedef double GLclampd;
+#endif
+
 #if !defined(GL_CLAMP_TO_EDGE)
 // Originally added by GL_SGIS_texture_edge_clamp; part of OpenGL 1.2 core.
 #define GL_CLAMP_TO_EDGE 0x812F
