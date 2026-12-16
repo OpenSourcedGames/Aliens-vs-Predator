@@ -20,7 +20,7 @@ def check_catalog():
     frontend = source / "3dc" / "avp" / "win95" / "Frontend"
     original = read_code(frontend / "AvP_EnvInfo.c")
     header = read_code(frontend / "AvP_EnvInfo.h")
-    catalog = read_code(source / "wii" / "campaign_catalog.c")
+    catalog = read_code(source / "wii" / "avp_core" / "campaign_catalog.c")
     enums = re.search(r"enum AVP_ENVIRONMENT_ID\s*\{([^}]+)", header)[1]
     environment_ids = re.findall(r"AVP_ENVIRONMENT_[A-Z0-9_]+", enums)
     filenames = re.search(r"RifNamesForEnvironments\[\]\s*=\s*\{([^}]+)", original)[1]
@@ -32,11 +32,12 @@ def check_catalog():
         episodes = re.search(rf"{name}Episodes\[\]\s*=\s*\{{([^}}]+)", original)[1]
         episode_ids = re.findall(r"AVP_ENVIRONMENT_[A-Z0-9_]+", episodes)
         expected = [resolved[episode] for episode in episode_ids[:-1]]
-        levels = re.search(rf"{name.lower()}_levels\[\]\s*=\s*\{{([^}}]+)", catalog)[1]
-        actual = re.findall(r'"([^"]+)"', levels)
+        levels = re.search(rf"{name.lower()}_levels\[\]\s*=\s*\{{(.*?)\n\}};", catalog, re.S)[1]
+        actual = re.findall(r'\{"([^"]+)",\s*(AVP_ENVIRONMENT_[A-Z0-9_]+)\}', levels)
         basic = int(re.search(rf"#define MAX_NO_OF_BASIC_{name.upper()}_EPISODES\s+(\d+)", header)[1])
         actual_basic = int(re.search(rf'\[AVP_CAMPAIGN_{name.upper()}\].*?,\s*(\d+)\s*\}}', catalog)[1])
-        if episode_ids[-1] != "AVP_ENVIRONMENT_END_OF_LIST" or actual != expected or actual_basic != basic:
+        if (episode_ids[-1] != "AVP_ENVIRONMENT_END_OF_LIST"
+                or actual != list(zip(expected, episode_ids[:-1])) or actual_basic != basic):
             raise SystemExit(f"Wii {name} episode catalog differs from the PC tables: {actual}")
         total += len(actual)
         print(f"{name}: {basic} basic, {len(actual) - basic} bonus")

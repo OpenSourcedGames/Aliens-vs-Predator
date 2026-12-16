@@ -5,11 +5,11 @@
 
 #include "3dc.h"
 #include "inline.h"
-#include "../asset_bytes.h"
-#include "../hierarchy_pose.h"
-#include "../engine/frame_time.h"
-#include "../engine/level_collision.h"
-#include "../engine/player_motion.h"
+#include "../avp_core/asset_bytes.h"
+#include "../avp_core/hierarchy_pose.h"
+#include "../avp_core/engine/frame_time.h"
+#include "../avp_core/engine/level_collision.h"
+#include "../avp_core/engine/player_motion.h"
 
 static bool check_original_math(void)
 {

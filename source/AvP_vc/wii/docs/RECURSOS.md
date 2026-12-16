@@ -13,7 +13,7 @@ Este levantamento descreve o código-fonte fornecido. A disponibilidade de arqui
 
 - `avp/PSNDPROJ.C` constrói os caminhos sob `SOUND` em `FindAndLoadWavFile`, consultando FastFile primeiro nas configurações habilitadas. O mesmo arquivo tem as configurações de diretório comum e secundário.
 - `avp/win95/Psndplat.c` converte WAV solto ou empacotado em buffers DirectSound. Os caminhos `LoadWavFile` e `LoadWavFromFastFile` aceitam PCM de 8 ou 16 bits, mono ou estéreo. O leitor Wii produz PCM de 16 bits assinado em ordem nativa, em lotes, para que a saída de áudio possa consumir a amostra sem manter o WAV inteiro ou o pacote em memória.
-- `LoadSounds` em `avp/PSNDPROJ.C` também usa o banco `fastfile/common.ffl` quando a edição está configurada para FastFiles. `ExtractWavFile` em `Psndplat.c` avança pelo comprimento declarado no RIFF de cada entrada. O leitor Wii indexa esse banco por ID e entrega um intervalo de leitura para o decodificador. O ASND reproduz os efeitos decodificados e mistura a saída em estéreo a 48 kHz.
+- `LoadSounds` em `avp/PSNDPROJ.C` também usa o banco `fastfile/common.ffl` quando a edição está configurada para FastFiles. `ExtractWavFile` em `Psndplat.c` avança pelo comprimento declarado no RIFF de cada entrada. O leitor Wii indexa esse banco por ID e entrega um intervalo de leitura para o decodificador. O AESND reproduz o PCM alocado em MEM2 e mistura a saída em estéreo a 48 kHz.
 - `avp/win95/Projload.cpp` registra a raiz de som de determinados RIFs e `avp/scream.cpp` carrega conjuntos de voz definidos por arquivos de dados. `winmain.c` inicia a reprodução de CD e carrega a lista de faixas por nível. O áudio do CD e as vozes precisam de integração própria da plataforma.
 
 ## Textos e vídeo

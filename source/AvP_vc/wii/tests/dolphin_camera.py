@@ -13,14 +13,14 @@ def pad(buttons=0, y=128, connected=True, c_x=128, c_y=128, x=128):
     return struct.pack("<H6B", buttons | ((1 << 14) if connected else 0), 0, 0, x, y, c_x, c_y)
 
 
-def write_movie(profile, samples, widescreen, cpu):
+def write_movie(profile, samples, widescreen, cpu, progressive=True):
     # Dolphin matches the movie's six-byte game ID against boot.dol.
     count = len(samples) // len(pad())
     header = bytearray(256)
     struct.pack_into("<4s6s3BQQ", header, 0, b"DTM\x1a", b"ID-boo", 1, 1, 0, count, count)
     header[81:84] = b"D3D"
     header[137] = 1  # Save config
-    header[140] = 1  # Progressive
+    header[140] = int(progressive)
     header[141] = 1  # DSP HLE
     header[143] = cpu
     header[144] = 1  # CPU access to EFB

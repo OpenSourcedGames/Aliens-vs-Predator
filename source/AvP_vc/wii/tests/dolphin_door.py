@@ -32,7 +32,7 @@ def door_width(audio):
     return 4700 if audio == "right" else 1500
 
 
-def prepare(profile, cpu, pause, audio, virtual_objects=b"", lists=False):
+def prepare(profile, cpu, pause, audio, virtual_objects=b"", lists=False, music=None):
     root = profile / "sd" / "apps" / "avp-gold" / "data" / "avp_rifs"
     root.mkdir(parents=True, exist_ok=True)
     rooms = room(17, 41, -5000, 0, 53, False) + room(53, 99, 0, 6500, 17, True)
@@ -65,6 +65,19 @@ def prepare(profile, cpu, pause, audio, virtual_objects=b"", lists=False):
         data = b"".join(bytes((key, 0)) + name + b".wav\0" + tone(16000, (frequency,), 2, duration)
                         for key, name, frequency, duration in effects)
         bank.write_bytes(data + b"\xff\xff")
+    if music:
+        track = root.parent / "music" / "genshd1.wav"
+        track.parent.mkdir(exist_ok=True)
+        if music == "cd":
+            table = Path(__file__).resolve().parents[2] / "3dc" / "CD Tracks.txt"
+            rule = table.read_text(encoding="latin1")
+            rule = re.sub(r"# 1(\s*;\s*AVP_ENVIRONMENT_COLONY,)", r"# 1,99,2\1", rule)
+            (root.parent / "CD Tracks.txt").write_text(rule, encoding="latin1")
+            (track.parent / "track01.wav").write_bytes(tone(16000, (440, 880), 2, duration=4))
+            (track.parent / "track02.wav").write_bytes(tone(22050, (560, 940), 2, duration=1))
+        else:
+            pcm = tone(16000, (440, 880), 2, duration=30 if music == "cancel" else 4)
+            track.write_bytes(pcm[:64] if music == "invalid" else pcm)
     samples = pad() * 100 + pad(y=202) * 55 + pad() * 15 + pad(buttons=1 << 1) * 4
     if pause:
         samples += (pad() * 24 + pad(buttons=1 << 5) * 6 +
@@ -171,6 +184,47 @@ def check_audio(capture, side, paused_ms):
     print("Door audio DSP capture OK")
 
 
+def check_music(log, capture, music):
+    text = log.read_text(encoding="utf-8", errors="replace")
+    records = re.findall(
+        r"AVP musica: .*genshd1\.wav, blocos lidos (\d+), esvaziamentos (\d+), erro (\d+), cancelada (\d+)",
+        text,
+    )
+    if len(records) != 1:
+        raise SystemExit("Missing result for the music worker")
+    blocks, underruns, errors, cancelled = map(int, records[0])
+    if music == "invalid":
+        if blocks != 0 or errors != 1 or cancelled:
+            raise SystemExit("Truncated WAV was not rejected")
+        print("Music worker rejected truncated WAV and the door completed")
+        return
+    expected_blocks = (16000 * 4 * (30 if music == "cancel" else 4) + 9215) // 9216
+    if errors or underruns or cancelled != (music in ("cancel", "cd")) or (music == "end" and blocks != expected_blocks) or (
+            music == "cancel" and not 8 < blocks < expected_blocks):
+        raise SystemExit(f"Unexpected music I/O counters: {blocks}/{expected_blocks}, {underruns}, {errors}")
+    with wave.open(str(capture), "rb") as stream:
+        rate = stream.getframerate()
+        data = stream.readframes(stream.getnframes())
+    window = rate // 20 * 4
+    active = []
+    following = []
+    for start in range(0, len(data) - window + 1, window):
+        left, right = zip(*struct.iter_unpack("<hh", data[start : start + window]))
+        if amplitude(left, rate, 440) > 1000 and amplitude(right, rate, 880) > 1000:
+            active.append(start // window)
+        elif music == "cd" and amplitude(left, rate, 560) > 1000 and amplitude(right, rate, 940) > 1000:
+            following.append(start // window)
+    if not active or not any(b - a > 60 for a, b in zip(active, active[1:])):
+        raise SystemExit("Missing music before and after the simulated pause")
+    if music == "end" and not 73 <= len(active) <= 82:
+        raise SystemExit(f"Music did not play approximately four seconds: {len(active)} windows")
+    if music == "cd":
+        selected = re.findall(r"AVP musica: faixa CD (\d+),", text)
+        if selected[:3] != ["1", "2", "1"] or not following or not active[0] < following[0] < active[-1]:
+            raise SystemExit(f"Expected CD sequence 1, 2, 1 with two sample rates: {selected}")
+    print(f"Music stereo, pause and {music} OK: {blocks} blocks, no underruns")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", type=Path)
@@ -180,6 +234,7 @@ if __name__ == "__main__":
     parser.add_argument("--audio", choices=("left", "right"), help="add a positional sound bank to the scene")
     parser.add_argument("--lists", action="store_true", help="exercise a GX display list on the moving door")
     parser.add_argument("--capture", type=Path, help="check a Dolphin DSP WAV with --audio and --check")
+    parser.add_argument("--music", choices=("end", "cancel", "invalid", "cd"), help="exercise the SD music worker")
     args = parser.parse_args()
     if args.check:
         log = args.profile / "Logs" / "dolphin.log"
@@ -192,6 +247,8 @@ if __name__ == "__main__":
             if args.audio is None:
                 parser.error("--capture requires --audio")
             check_audio(args.capture, args.audio, paused_ms)
+        if args.music:
+            check_music(log, args.capture, args.music)
     else:
         prepare(args.profile, {"interpreter": 0, "x64": 1, "arm64": 4}[args.cpu], args.pause, args.audio,
-                lists=args.lists)
+                lists=args.lists, music=args.music)

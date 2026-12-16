@@ -1,5 +1,5 @@
-#include "../asset_source.h"
-#include "../media_decode.h"
+#include "../avp_core/asset_source.h"
+#include "../avp_core/media_decode.h"
 
 #include <inttypes.h>
 #include <stdlib.h>

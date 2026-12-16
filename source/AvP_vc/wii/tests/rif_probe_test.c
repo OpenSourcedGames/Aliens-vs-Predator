@@ -7,13 +7,13 @@
 #include <ogc/system.h>
 #endif
 
-#include "../rif_probe.h"
-#include "../fastfile.h"
-#include "../scene_transform.h"
-#include "../rif_topology.h"
-#include "../preview_camera.h"
-#include "../rif_mesh_set.h"
-#include "../rif_hierarchy.h"
+#include "../avp_core/rif_probe.h"
+#include "../avp_core/fastfile.h"
+#include "../avp_core/scene_transform.h"
+#include "../avp_core/rif_topology.h"
+#include "../avp_core/preview_camera.h"
+#include "../avp_core/rif_mesh_set.h"
+#include "../avp_core/rif_hierarchy.h"
 
 enum {
     HEADER = 12,

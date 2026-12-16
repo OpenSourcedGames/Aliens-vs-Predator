@@ -1,7 +1,7 @@
-#include "../rif_material.h"
-#include "../rif_mesh_set.h"
-#include "../rif_probe.h"
-#include "../asset_bytes.h"
+#include "../avp_core/rif_material.h"
+#include "../avp_core/rif_mesh_set.h"
+#include "../avp_core/rif_probe.h"
+#include "../avp_core/asset_bytes.h"
 
 #include <string.h>
 

@@ -2,6 +2,7 @@
 
 import argparse
 import io
+from itertools import groupby
 import math
 from pathlib import Path
 import struct
@@ -29,6 +30,8 @@ def prepare(sd):
     (root / "sound").mkdir(parents=True, exist_ok=True)
     (root / "fastfile").mkdir(exist_ok=True)
     (root / "audio.enabled").touch()
+    table = Path(__file__).resolve().parents[2] / "3dc" / "CD Tracks.txt"
+    (root / "CD Tracks.txt").write_bytes(table.read_bytes())
     (root / "sound" / "mono.wav").write_bytes(tone(16000, (1000,), 1))
     stereo = tone(24000, (500, 750), 2)
     name = b"sound\\stereo.wav\0"
@@ -56,7 +59,7 @@ def amplitude(channel, rate, frequency):
     return 2 * math.hypot(real, imag) / len(channel)
 
 
-def check(capture):
+def check(capture, aesnd):
     with wave.open(str(capture), "rb") as stream:
         rate = stream.getframerate()
         if (stream.getnchannels(), stream.getsampwidth(), rate) != (2, 2, 48000):
@@ -72,14 +75,47 @@ def check(capture):
     print(f"{rate} Hz | {frequencies} Hz amplitudes | L {left} | R {right}")
     if min(left[0], right[1], left[2], right[3]) < 2500 or max(left[1], right[0], right[2], left[3]) > 300:
         raise ValueError("Incorrect stereo routing, sample rate or simultaneous mono playback")
+    if aesnd:
+        check_aesnd(frames, onset, rate)
+
+
+def check_aesnd(frames, onset, rate):
+    tail = frames[onset + rate * 48 // 100 : onset + rate * 49 // 100]
+    left, right = zip(*tail)
+    if min(amplitude(left, rate, 500), amplitude(right, rate, 750),
+           amplitude(left, rate, 1000), amplitude(right, rate, 1500)) < 2500:
+        raise ValueError("A one-shot sample ended before its PCM tail")
+
+    width = rate // 40
+    states = []
+    for start in range(onset + rate // 2, len(frames) - width, width):
+        left, right = zip(*frames[start : start + width])
+        bands = (amplitude(left, rate, 2000), amplitude(right, rate, 2000))
+        if bands[0] > 2500 and bands[1] < 300:
+            states.append("left")
+        elif bands[1] > 2500 and bands[0] < 300:
+            states.append("right")
+        elif max(max(map(abs, left)), max(map(abs, right))) < 200:
+            states.append("silent")
+        elif amplitude(left, rate, 1000) > 2500 and max(map(abs, right)) < 300:
+            states.append("restart")
+        else:
+            states.append("transition")
+    runs = [(state, len(list(windows))) for state, windows in groupby(states)]
+    sustained = [state for state, count in runs if count >= 3 and state != "transition"]
+    expected = ["left", "right", "silent", "right", "silent", "restart"]
+    if not any(sustained[i : i + len(expected)] == expected for i in range(len(sustained))):
+        raise ValueError(f"Unexpected AESND pitch, pan, pause, stop or restart in the DSP capture: {runs}")
+    print("AESND tail, +12 semitones, pan, pause, stop and restart OK")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("prepare", "check"))
     parser.add_argument("path", type=Path)
+    parser.add_argument("--aesnd", action="store_true", help="check the AESND control sequence and PCM tail")
     args = parser.parse_args()
     if args.action == "prepare":
         prepare(args.path)
     else:
-        check(args.path)
+        check(args.path, args.aesnd)
