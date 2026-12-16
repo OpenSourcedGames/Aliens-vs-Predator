@@ -44,6 +44,7 @@
 #include "scrshot.hpp"
 #include "version.h"
 #include "fmv.h"
+#include "diag.h" /* [Claude 16/12/2026] log de diagnostico no SD */
 
 #if EMSCRIPTEN
 #include <emscripten.h>
@@ -1788,23 +1789,29 @@ int main(int argc, char *argv[])
 	/* Env_List can probably be removed */
 	Env_List[0]->main = LevelName;
 
+	avp_diag("inicio: InitialiseSystem");
 	InitialiseSystem();
+	avp_diag("inicio: InitialiseRenderer");
 	InitialiseRenderer();
-	
+
 	LoadKeyConfiguration();
-	
+
+	avp_diag("inicio: SoundSys_Start (WantSound=%d)", WantSound);
 	SoundSys_Start();
 	//BinkSys_Init();
 
 	if (WantCDRom) CDDA_Start();
-	
+
+	avp_diag("inicio: InitTextStrings");
 	InitTextStrings();
-	
+
 	BuildMultiplayerLevelNameArray();
-	
+
 	ChangeDirectDrawObject();
 	AvP.LevelCompleted = 0;
+	avp_diag("inicio: LoadSounds(PLAYER)");
 	LoadSounds("PLAYER");
+	avp_diag("inicio: concluido, abrindo menus");
 
 	/* is this still neccessary? */
 	AvP.CurrentEnv = AvP.StartingEnv = 0;
@@ -1902,30 +1909,40 @@ static int MainGame_Init(void) {
 	/* turn off any special effects */
 	d3d_light_ctrl.ctrl = LCCM_NORMAL;
 
+	avp_diag("fase: MainGame_Init (jogador=%d, ambiente=%d)", (int)AvP.PlayerType, (int)AvP.CurrentEnv);
 	SetOGLVideoMode(0, 0);
 
 	InitialiseGammaSettings(RequestedGammaSetting);
-	
+
+	avp_diag("fase: load_precompiled_shapes");
 	start_of_loaded_shapes = load_precompiled_shapes();
-	
+
+	avp_diag("fase: InitCharacter");
 	InitCharacter();
-	
+
+	avp_diag("fase: LoadRifFile");
 	LoadRifFile(); /* sets up a map */
-	
+
+	avp_diag("fase: AssignAllSBNames");
 	AssignAllSBNames();
-	
+
+	avp_diag("fase: StartGame");
 	StartGame();
-	
+
+	avp_diag("fase: ffcloseall");
 	ffcloseall();
-	
+
 	AvP.MainLoopRunning = 1;
-	
+
+	avp_diag("fase: ScanImagesForFMVs");
 	ScanImagesForFMVs();
-	
+
 	ResetFrameCounter();
 
+	avp_diag("fase: Game_Has_Loaded");
 	Game_Has_Loaded();
-	
+	avp_diag("fase: carregamento concluido, entrando no laco do jogo");
+
 	ResetFrameCounter();
 	
 	if(AvP.Network!=I_No_Network)
@@ -1942,21 +1959,31 @@ static int MainGame_Init(void) {
 	return 0;
 }
 
-static int MainGame_Update(void) {	
+static int MainGame_Update(void) {
+	/* [Claude 16/12/2026] diagnostico: detalha os 3 primeiros quadros e depois um sinal de vida a cada 300 */
+	static unsigned diagFrame = 0;
+	int diagDetail = (diagFrame < 3);
+	if (diagDetail || (diagFrame % 300) == 0)
+		avp_diag("jogo: quadro %u", diagFrame);
+	diagFrame++;
+
 	if(AvP.MainLoopRunning) {
 		CheckForWindowsMessages();
-		
+
 		switch(AvP.GameMode) {
 		case I_GM_Playing:
 			if ((!menusActive || (AvP.Network!=I_No_Network && !netGameData.skirmishMode)) && !AvP.LevelCompleted) {
 				/* TODO: print some debugging stuff */
-				
+
 				DoAllShapeAnimations();
-				
+
+				if (diagDetail) avp_diag("jogo: UpdateGame");
 				UpdateGame();
-				
+
+				if (diagDetail) avp_diag("jogo: AvpShowViews");
 				AvpShowViews();
-				
+
+				if (diagDetail) avp_diag("jogo: MaintainHUD");
 				MaintainHUD();
 				
 				CheckCDAndChooseTrackIfNeeded();
@@ -1985,8 +2012,9 @@ static int MainGame_Update(void) {
 
 			ThisFramesRenderingHasFinished();
 
+			if (diagDetail) avp_diag("jogo: InGameFlipBuffers");
 			InGameFlipBuffers();
-			
+
 			FrameCounterHandler();
 			{
 				PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);

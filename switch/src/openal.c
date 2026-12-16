@@ -6,6 +6,9 @@
 #include <AL/al.h>
 #include <AL/alc.h>
 
+#include "SDL.h"
+#include "diag.h" /* [Claude 16/12/2026] log de diagnostico no SD */
+
 #include "fixer.h"
 
 #include "3dc.h"
@@ -198,17 +201,37 @@ int PlatStartSoundSys()
 	attrlist[3] = AL_FALSE;
 	attrlist[4] = 0;
 
+#if defined(__SWITCH__)
+	/* [Claude 16/12/2026] O OpenAL-soft do Switch so tem os backends sdl2, null e wave. Se o SDL
+	 * nao estiver com o audio ativo, ele cai no "null" e o jogo fica mudo sem erro nenhum.
+	 * O main.c so inicializa SDL_INIT_VIDEO, entao o audio e ligado aqui antes de abrir o device. */
+	if (SDL_WasInit(SDL_INIT_AUDIO) == 0) {
+		if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
+			avp_diag("som: SDL_InitSubSystem(AUDIO) FALHOU: %s", SDL_GetError());
+	}
+	avp_diag("som: driver SDL = %s, saidas = %d, frequencia pedida = %d",
+	         SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "(nenhum)",
+	         SDL_GetNumAudioDevices(0), AvpFrequency);
+	{
+		const ALCchar *def = alcGetString(NULL, ALC_DEFAULT_DEVICE_SPECIFIER);
+		avp_diag("som: dispositivo padrao do OpenAL = %s", def ? def : "(nenhum)");
+	}
+#endif
+
 	AvpSoundDevice = alcOpenDevice(NULL);
 	if (AvpSoundDevice == NULL) {
+		avp_diag("som: alcOpenDevice FALHOU (0x%x)", (unsigned)alcGetError(NULL));
 		return 0;
 	}
+	avp_diag("som: dispositivo aberto = %s", alcGetString(AvpSoundDevice, ALC_DEVICE_SPECIFIER));
 
 	AvpSoundContext = alcCreateContext(AvpSoundDevice, attrlist);
 	if (AvpSoundContext == NULL) {
 		/* TODO: destroy sound device */
+		avp_diag("som: alcCreateContext FALHOU (0x%x)", (unsigned)alcGetError(AvpSoundDevice));
 		return 0;
 	}
-		
+
 	alcMakeContextCurrent(AvpSoundContext);
 	
 	alListenerf(AL_GAIN, 1.0);
@@ -279,7 +302,8 @@ int PlatStartSoundSys()
 	}
 	
 	SoundActivated = 1;
-	
+	avp_diag("som: sistema ativo, fontes criadas = %s de %d", initSources ? "todas" : "parte", SOUND_MAXACTIVE);
+
 	return 1;
 }
 

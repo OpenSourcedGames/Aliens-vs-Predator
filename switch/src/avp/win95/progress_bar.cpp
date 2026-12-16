@@ -9,6 +9,7 @@
 #include "inline.h"
 #include "gamedef.h"
 #include "psnd.h"
+#include "diag.h" /* [Claude 16/12/2026] log de diagnostico no SD */
 extern "C"
 {
 #include "language.h"
@@ -76,6 +77,7 @@ static void Draw_Progress_Bar(void) {
 
 void Start_Progress_Bar()
 {
+	avp_diag("carga: Start_Progress_Bar");
 	LoadingBarEmpty = NULL;
 	LoadingBarFull = NULL;
 
@@ -173,6 +175,7 @@ void Start_Progress_Bar()
 
 void Set_Progress_Bar_Position(int pos)
 {
+	avp_diag("carga: barra %d de %d", pos, (int)PBAR_LENGTH);
 	int NewPosition = DIV_FIXED(pos,PBAR_LENGTH);
 	if(NewPosition>CurrentPosition)
 	{
