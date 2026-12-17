@@ -1,0 +1,80 @@
+ALIENS VERSUS PREDATOR GOLD - NINTENDO SWITCH
+Versao 0.1.0-beta (homebrew, nao oficial)
+==============================================
+
+Port nao oficial do Aliens versus Predator Gold Edition (1999) para o Nintendo Switch
+com Atmosphere. Este pacote traz SOMENTE o executavel. Os dados do jogo nao estao
+incluidos: voce precisa da sua propria copia para PC (Steam "Aliens versus Predator
+Classic 2000" ou a edicao Gold em CD).
+
+
+ESTADO DA BETA
+--------------
+Testado em hardware: campanha do Marine (Derelict e a fase seguinte), com som, musica,
+videos, controles e fim de fase.
+NAO testado: campanhas do Predador e do Alien, demais fases e multiplayer.
+Encontrou um problema? Abra uma "issue" no GitHub e anexe o arquivo
+/switch/avp/avp_log.txt do cartao SD (e o crash report mais recente de
+/atmosphere/crash_reports/, se houver).
+
+
+INSTALACAO
+----------
+1. No PC, rode o script preparar_sd.ps1 (PowerShell) apontando para a pasta do jogo:
+     .\preparar_sd.ps1 -Jogo "C:\Program Files (x86)\Steam\steamapps\common\Aliens versus Predator Classic" -Destino "E:\switch\avp"
+   Ele copia avp_huds, avp_rifs, fastfile, fmvs e 3 arquivos de texto, em minusculas
+   (o port exige nomes em minusculas). A instalacao original nao e alterada.
+2. Copie o AvP_Gold.nro para a mesma pasta. O resultado no cartao deve ser:
+     /switch/avp/AvP_Gold.nro
+     /switch/avp/avp_huds/  avp_rifs/  fastfile/  fmvs/
+     /switch/avp/language.txt  cd tracks.txt  default.cfg
+
+3. ABRA EM MODO DE TITULO (obrigatorio):
+   no menu HOME, SEGURE o botao R e abra qualquer jogo instalado, ate aparecer o
+   Homebrew Menu; abra o AvP por ali. Pelo Album (modo applet) nao ha memoria
+   suficiente e o jogo apenas mostra este aviso e fecha.
+
+
+CONTROLES (padrao em perfis novos)
+----------------------------------
+Analogicos: mover e mirar          ZR: tiro principal     ZL: tiro secundario
+B: pular   A: agachar   Y: usar (portas, paineis)   R / L: proxima / anterior arma
+X: arma anterior   R3: centralizar a visao   +: pausa
+Direcional: visao noturna, sinalizador (Marine); camuflagem, visao e zoom (Predador)
+Nos menus: A confirma, B volta.
+Perfis criados em versoes anteriores guardam os controles antigos: crie um perfil novo
+ou restaure o padrao na tela de controles.
+
+
+OPCOES POR ARQUIVO (na pasta /switch/avp/)
+-----------------------------------------
+supersample.txt  - um numero de 1 a 2: resolucao interna de desenho. 1.5 e o padrao;
+                   2 = mais suave e mais pesado; 1 = mais leve (recomendado para 1080p).
+sem_neblina      - arquivo vazio: desliga a neblina de distancia.
+permitir_applet  - arquivo vazio: deixa abrir pelo Album (nao recomendado; falta memoria).
+
+
+CREDITOS
+--------
+Aliens versus Predator Gold (c) 1999-2000 Rebellion Developments, criadores e donos do jogo
+e do codigo-fonte. Publicado originalmente pela Fox Interactive.
+Port para Linux/Mac (icculus.org/avp): Tim Beckmann, Chuck Mason e colaboradores.
+Port MorphOS: reproducao de videos.
+Port para Nintendo Switch: M4xw (2019) - autor do port em que esta versao se baseia.
+Versao 0.1.0-beta (2026): nonoloki2, com ajuda de IA (Claude) - video e musica (FFmpeg 7.1),
+correcoes de 64 bits, controles, resolucao nativa, otimizacoes de desempenho e ajustes de
+jogabilidade. Lista completa no README do codigo-fonte.
+
+
+LICENCA (reiterada conforme exigido pela Rebellion)
+---------------------------------------------------
+The source code to Aliens Vs Predator is copyright (c) 1999-2000 Rebellion and is provided
+as is with no warranty for its suitability for use. You may not use this source code in full
+or in part for commercial purposes. Any use must include a clearly visible credit to Rebellion
+as the creators and owners, and reiteration of this license.
+
+Any changes made after the fact are not copyright Rebellion and are provided as is with no
+warranty for its suitability for use. You still may not use this source code in full or in
+part for commercial purposes.
+
+Este pacote e gratuito e nao pode ser vendido.
