@@ -1181,14 +1181,15 @@ void ReleaseAllAvPMenuGfx()
 
 void DrawAvpMenuBink(unsigned char* buf, int width, int height, int pitch)
 {
-	int topleftX = ((ScreenDescriptorBlock.SDB_Width - width)>>1);
-	int topleftY = ((ScreenDescriptorBlock.SDB_Height - height)>>1);
-	
-	int length = width;
-	if (ScreenDescriptorBlock.SDB_Width - topleftX < length) {
-		length = ScreenDescriptorBlock.SDB_Width - topleftX;
-	}
-	if (length <= 0) return;
+	/* [Claude 16/12/2026] Centraliza e recorta pela superficie de destino (640x480). O original
+	 * usava o tamanho da tela do jogo (ScreenDescriptorBlock), que no Switch pode ser 1280x720 ou
+	 * 1920x1080: o video seria copiado para fora da superficie, corrompendo a memoria. */
+	if (surface == NULL || buf == NULL) return;
+	if (width > surface->w) width = surface->w;
+	if (height > surface->h) height = surface->h;
+	int topleftX = ((surface->w - width)>>1);
+	int topleftY = ((surface->h - height)>>1);
+	if (width <= 0 || height <= 0) return;
 	
 
 	if (SDL_MUSTLOCK(surface)) {

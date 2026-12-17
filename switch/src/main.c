@@ -2078,8 +2078,10 @@ static int MainGame_Update(void) {
 			if (AvP.RestartLevel) menusActive=0;
 			
 			if (AvP.LevelCompleted) {
+				avp_diag("saida: fase concluida, tela de estatisticas");
 				SoundSys_FadeOutFast();
 				DoCompletedLevelStatisticsScreen();
+				avp_diag("saida: estatisticas fechadas");
 				thisLevelHasBeenCompleted = 1;
 			}
 
@@ -2121,46 +2123,63 @@ static int MainGame_Update(void) {
 
 static int MainGame_Deinit(void) {
 	
+	/* [Claude 16/12/2026] Fim de fase: cada avp_diag percorre o heap (mallinfo), entao a ultima
+	 * linha gravada antes de um crash aponta a etapa que corrompeu a memoria. */
 	AvP.LevelCompleted = thisLevelHasBeenCompleted;
+	avp_diag("saida: MainGame_Deinit (fase concluida=%d)", thisLevelHasBeenCompleted);
 
 	FixCheatModesInUserProfile(UserProfilePtr);
 
+	avp_diag("saida: ReleaseAllFMVTextures");
 	ReleaseAllFMVTextures();
 
+	avp_diag("saida: CONSBIND_WriteKeyBindingsToConfigFile");
 	CONSBIND_WriteKeyBindingsToConfigFile();
-	
+
+	avp_diag("saida: DeInitialisePlayer");
 	DeInitialisePlayer();
-	
+
+	avp_diag("saida: DeallocatePlayersMirrorImage");
 	DeallocatePlayersMirrorImage();
-	
+
+	avp_diag("saida: KillHUD");
 	KillHUD();
-	
+
+	avp_diag("saida: Destroy_CurrentEnvironment");
 	Destroy_CurrentEnvironment();
-	
+
+	avp_diag("saida: DeallocateAllImages");
 	DeallocateAllImages();
-	
+
+	avp_diag("saida: EndNPCs");
 	EndNPCs();
-	
+
+	avp_diag("saida: ExitGame");
 	ExitGame();
 
 	//BinkSys_Release();
-	
+
+	avp_diag("saida: SoundSys_StopAll");
 	SoundSys_StopAll();
-	
+
 	SoundSys_ResetFadeLevel();
-	
+
+	avp_diag("saida: CDDA_Stop");
 	CDDA_Stop();
-	
+
 	if (AvP.Network != I_No_Network) {
 		EndAVPNetGame();
 	}
-	
+
+	avp_diag("saida: ClearMemoryPool");
 	ClearMemoryPool();
 
 /* go back to menu mode */
 #if !(ALIEN_DEMO|PREDATOR_DEMO|MARINE_DEMO)
+	avp_diag("saida: SetSoftVideoMode");
 	SetSoftVideoMode(640, 480, 16);
 #endif
-	
+	avp_diag("saida: concluida, voltando aos menus");
+
 	return 0;
 }

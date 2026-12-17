@@ -1,3 +1,5 @@
+/* [Claude 16/12/2026] campos de 4 bytes do arquivo .rif lidos como uint32_t: unsigned long tem 8 bytes no Switch */
+#include <stdint.h>
 #include "strachnk.hpp"
 #include "md5.h"
 
@@ -923,17 +925,17 @@ LightingStrategy::LightingStrategy(const char* data_start,size_t /*size */)
 {
 	data_start+=AvpStrat::GetStrategySize();
 	
-	LightData.type=*(unsigned long*)data_start;
+	LightData.type=*(uint32_t*)data_start;
 	data_start+=4;
-	LightData.init_state=*(unsigned long*)data_start;
+	LightData.init_state=*(uint32_t*)data_start;
 	data_start+=4;
-	LightData.fade_up_speed=*(unsigned long*)data_start;
+	LightData.fade_up_speed=*(uint32_t*)data_start;
 	data_start+=4;
-	LightData.fade_down_speed=*(unsigned long*)data_start;
+	LightData.fade_down_speed=*(uint32_t*)data_start;
 	data_start+=4;
-	LightData.post_fade_up_delay=*(unsigned long*)data_start;
+	LightData.post_fade_up_delay=*(uint32_t*)data_start;
 	data_start+=4;
-	LightData.post_fade_down_delay=*(unsigned long*)data_start;
+	LightData.post_fade_down_delay=*(uint32_t*)data_start;
 	data_start+=4;
 
 	pad1=*(int*)data_start;
@@ -952,17 +954,17 @@ void LightingStrategy::fill_data_block(char* data)
 	AvpStrat::fill_data_block(data);
 	data+=AvpStrat::GetStrategySize();
 	
-	*(unsigned long*)data=LightData.type;
+	*(uint32_t*)data=LightData.type;
 	data+=4;
-	*(unsigned long*)data=LightData.init_state;
+	*(uint32_t*)data=LightData.init_state;
 	data+=4;
-	*(unsigned long*)data=LightData.fade_up_speed;
+	*(uint32_t*)data=LightData.fade_up_speed;
 	data+=4;
-	*(unsigned long*)data=LightData.fade_down_speed;
+	*(uint32_t*)data=LightData.fade_down_speed;
 	data+=4;
-	*(unsigned long*)data=LightData.post_fade_up_delay;
+	*(uint32_t*)data=LightData.post_fade_up_delay;
 	data+=4;
-	*(unsigned long*)data=LightData.post_fade_down_delay;
+	*(uint32_t*)data=LightData.post_fade_down_delay;
 	data+=4;
 	*(int*)data=pad1;
 	data+=4;

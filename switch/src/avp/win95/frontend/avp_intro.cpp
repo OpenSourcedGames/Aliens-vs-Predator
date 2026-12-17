@@ -29,16 +29,26 @@ extern void PlayBinkedFMV(char *filenamePtr, int volume);
 extern void DrawMainMenusBackdrop(void);
 extern void FadedScreen(int alpha);
 
+/* [Claude 16/12/2026] Musica das telas de abertura. No PC original (win95/smacker.c) era
+ * fmvs/introsound.smk tocado pelo Smacker; neste port as tres funcoes estavam vazias. Agora usa o
+ * mesmo tocador da musica das fases (bink.c, FFmpeg decodifica Smacker). */
+extern "C" int StartMusicBink(char *filenamePtr, BOOL looping);
+extern "C" int PlayMusicBink(int volume);
+extern "C" void EndMusicBink(void);
+
 void StartMenuMusic(void)
 {
+	StartMusicBink((char *)"fmvs/introsound.smk", FALSE);
 }
 
 void PlayMenuMusic(void)
 {
+	PlayMusicBink(127);
 }
 
 void EndMenuMusic(void)
 {
+	EndMusicBink();
 }
 
 void WeWantAnIntro(void)

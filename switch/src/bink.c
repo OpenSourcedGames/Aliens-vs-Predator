@@ -243,8 +243,21 @@ static void QueueAudioFrame(struct binkMovie *m, AVFrame *f)
 		return;
 
 	ReclaimAudioBuffers(m);
+	/* Fila cheia: espera o OpenAL tocar um pedaco (ate 300 ms) em vez de descartar audio, o que
+	 * cortava trechos (falas) quando a decodificacao do video de 60 quadros se atrasava. */
+	{
+		Uint32 limit = SDL_GetTicks() + 300;
+		while (m->alNumFreeBuffers == 0 && SDL_GetTicks() < limit) {
+			ALint state = 0;
+			alGetSourcei(m->alSource, AL_SOURCE_STATE, &state);
+			if (state != AL_PLAYING)
+				alSourcePlay(m->alSource);
+			SDL_Delay(2);
+			ReclaimAudioBuffers(m);
+		}
+	}
 	if (m->alNumFreeBuffers == 0)
-		return; /* fila cheia: descarta este pedaco (o video esta adiantado em relacao ao som) */
+		return;
 
 	int outSamples = swr_get_out_samples(m->swr, f->nb_samples);
 	if (outSamples > m->audioBufSamples) {

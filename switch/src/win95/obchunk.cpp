@@ -1,3 +1,5 @@
+/* [Claude 16/12/2026] campos de 4 bytes do arquivo .rif lidos como uint32_t: unsigned long tem 8 bytes no Switch */
+#include <stdint.h>
 #include "chunk.hpp"
 #include "chnktype.hpp"
 #include "mishchnk.hpp"
@@ -1111,9 +1113,9 @@ Object_Track_Sound_Chunk::Object_Track_Sound_Chunk(Chunk_With_Children* parent)
 Object_Track_Sound_Chunk::Object_Track_Sound_Chunk(Chunk_With_Children* const parent,const char* data,size_t const )
 :Chunk(parent,"TRAKSOUN")
 {
-	inner_range=*(unsigned long*)data;
+	inner_range=*(uint32_t*)data;
 	data+=4;
-	outer_range=*(unsigned long*)data;
+	outer_range=*(uint32_t*)data;
 	data+=4;
 
 	max_volume=*(int*)data;
@@ -1142,9 +1144,9 @@ void Object_Track_Sound_Chunk::fill_data_block(char* data_start)
 	*((int *) data_start) = chunk_size;
 	data_start += 4;
 	
-	*(unsigned long*)data_start=inner_range;
+	*(uint32_t*)data_start=inner_range;
 	data_start+=4;
-	*(unsigned long*)data_start=outer_range;
+	*(uint32_t*)data_start=outer_range;
 	data_start+=4;
 
 	*(int*)data_start=max_volume;

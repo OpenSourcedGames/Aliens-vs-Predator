@@ -243,22 +243,26 @@ int AvP_MainMenus_Init(void)
 
 
 
+ 	avp_diag("menus: CheckForCredits");
  	if (!LobbiedGame)  // Edmond
 		CheckForCredits();
-	
+
 	TimeStampedMessage("start of menus");
-	// open a 640x480x16 screen     
+	// open a 640x480x16 screen
+	avp_diag("menus: SelectMenuDisplayMode");
 	SelectMenuDisplayMode();
 	TimeStampedMessage("after SelectMenuDisplayMode");
 
-	
-	
 
 
+
+
+	avp_diag("menus: InitialiseMenuGfx");
 	InitialiseMenuGfx();
 	TimeStampedMessage("after InitialiseMenuGfx");
 
 	// inform backdrop code
+	avp_diag("menus: InitMainMenusBackdrop");
 	InitMainMenusBackdrop();
 	TimeStampedMessage("after InitMainMenusBackdrop");
 
@@ -399,22 +403,26 @@ int AvP_MainMenus(void)
 
 
 
+ 	avp_diag("menus: CheckForCredits");
  	if (!LobbiedGame)  // Edmond
 		CheckForCredits();
-	
+
 	TimeStampedMessage("start of menus");
-	// open a 640x480x16 screen     
+	// open a 640x480x16 screen
+	avp_diag("menus: SelectMenuDisplayMode");
 	SelectMenuDisplayMode();
 	TimeStampedMessage("after SelectMenuDisplayMode");
 
-	
-	
 
 
+
+
+	avp_diag("menus: InitialiseMenuGfx");
 	InitialiseMenuGfx();
 	TimeStampedMessage("after InitialiseMenuGfx");
 
 	// inform backdrop code
+	avp_diag("menus: InitMainMenusBackdrop");
 	InitMainMenusBackdrop();
 	TimeStampedMessage("after InitMainMenusBackdrop");
 
