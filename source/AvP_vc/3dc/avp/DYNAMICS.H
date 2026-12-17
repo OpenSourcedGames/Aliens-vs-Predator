@@ -12,13 +12,7 @@
 /*KJL****************************************************************************************
 * 								       S T R U C T U R E S 	 								*
 ****************************************************************************************KJL*/
-struct ColPolyTag
-{
-	int NumberOfVertices;
-	VECTORCH PolyPoint[4];
-    VECTORCH PolyNormal;
-	DISPLAYBLOCK *ParentObject;
-};
+#include "collision_polygon.h"
 
 
 /*KJL****************************************************************************************
