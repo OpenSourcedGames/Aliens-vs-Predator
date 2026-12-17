@@ -244,8 +244,16 @@ extern void StartTriggerPlotFMV(int number)
 	char buffer[40];
 	int i = NumberOfFMVTextures;
 
-	if (CheatMode_Active != CHEATMODE_NONACTIVE) return;
-	if (!MoviesAreActive) return;
+	/* [Claude 17/12/2026] as saidas silenciosas agora vao para o log: a fala do comandante sumiu
+	 * porque "In-game Movies" estava desligado no perfil, e o log nao dizia nada */
+	if (CheatMode_Active != CHEATMODE_NONACTIVE) {
+		avp_diag("fmv: mensagem %d ignorada (trapaca ativa)", number);
+		return;
+	}
+	if (!MoviesAreActive) {
+		avp_diag("fmv: mensagem %d ignorada (In-game Movies desligado nas opcoes)", number);
+		return;
+	}
 
 	sprintf(buffer, "fmvs/message%d.smk", number);
 	{

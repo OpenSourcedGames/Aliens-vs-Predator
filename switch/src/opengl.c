@@ -454,8 +454,8 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_RESOLVE_VOODOO[] =
 /* [Claude 17/12/2026] Halo das luzes do Voodoo 3 3000 Mode (D3D_VoodooHalo). Nas placas 3dfx as luzes
  * vermelhas, verdes e brancas "vazavam" num brilho difuso em volta. Tres passes pequenos:
  * HALO_DOWN reduz a imagem a 1/4 com media de 4x4 pixels e, no primeiro passe, guarda so o que e
- * brilhante em QUALQUER canal (o maior de r, g, b: vermelho puro e verde puro contam tanto quanto
- * branco); HALO_BLUR desfoca em uma direcao (gaussiana de 9 pontos com 5 leituras); HALO_ADD soma o
+ * brilhante em QUALQUER canal (o maior de r, g, b). Pesos pedidos pelo usuario, como na Voodoo:
+ * cor saturada (vermelho, verde) halo cheio e limiar mais baixo; branco 40%; azul 75%. HALO_BLUR desfoca em uma direcao (gaussiana de 9 pontos com 5 leituras); HALO_ADD soma o
  * halo de volta na imagem com a intensidade escolhida. uParams.x = limiar ou intensidade,
  * uParams.y = 1 aplica o limiar. */
 static const char AVP_FRAGMENT_SHADER_SOURCE_HALO_DOWN[] =
@@ -477,7 +477,11 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_HALO_DOWN[] =
    "	c *= 0.25;\n"
    "	if (uParams.y > 0.5) {\n"
    "		MEDIUMP float m = max(c.r, max(c.g, c.b));\n"
-   "		c.rgb *= smoothstep(uParams.x, min(uParams.x + 0.35, 1.0), m);\n"
+   "		MEDIUMP float mn = min(c.r, min(c.g, c.b));\n"
+   "		MEDIUMP float sat = (m - mn) / max(m, 0.001);\n"
+   "		MEDIUMP float t = uParams.x - 0.15 * sat;\n"
+   "		MEDIUMP float w = smoothstep(t, min(t + 0.35, 1.0), m) * mix(0.4, 1.0, sat);\n"
+   "		c.rgb *= w * vec3(1.0, 1.0, 0.75);\n"
    "	}\n"
    "	gl_FragColor = vec4(c.rgb, 1.0);\n"
    "}\n"
@@ -1847,6 +1851,13 @@ void D3D_Particle_Output(PARTICLE *particlePtr, RENDERVERTEX *renderVerticesPtr)
 		} else {
 			z = 1.0 - 2.0*ZNear/((float)vertices->Z); /* currently maps [ZNear, inf) to [-1, 1], probably could be more precise with a ZFar */
 		}
+
+		/* [Claude 17/12/2026] Coronas das luzes (RenderLightFlare, kshape.c): o quad e montado a uma
+		 * distancia ficticia de ONE_FIXED (65 m) em todos os vertices, e a neblina (que le w) as
+		 * escurecia sempre em 60%: a "bola" vermelha e verde que pulsa com a lampada quase sumia.
+		 * Com Z igual nos 4 vertices, w = 1 da a mesma posicao na tela e tira a neblina delas. */
+		if (particlePtr->ParticleID == PARTICLE_LIGHTFLARE)
+			w = 1.0f;
 
 		varrp->v[0] = x*w;
 		varrp->v[1] = y*w;
