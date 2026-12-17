@@ -526,6 +526,26 @@ void InitialisePlayersInventory(PLAYER_STATUS *playerStatusPtr)
     	        	playerStatusPtr->WeaponSlot[a].SecondaryMagazinesRemaining=0;
 				}
             	playerStatusPtr->WeaponSlot[a].Possessed=1;
+#if defined(__SWITCH__)
+				/* [Claude 17/12/2026] Pedido do usuario: em todas as fases da campanha do Marine ele
+				 * comeca com carregador cheio + 6 de reserva no Pulse Rifle e nas duas pistolas, e
+				 * tanque cheio + 4 de reserva no lanca-chamas. LoadAllWeapons (fim desta funcao) tira
+				 * um carregador da reserva para a arma, por isso a reserva e montada com um a mais. */
+				if (!GRENADE_MODE) {
+					playerStatusPtr->WeaponSlot[a].PrimaryMagazinesRemaining=6+1;
+				}
+				a=SlotForThisWeapon(WEAPON_TWO_PISTOLS);
+				if (a!=-1) {
+					playerStatusPtr->WeaponSlot[a].Possessed=1;
+					playerStatusPtr->WeaponSlot[a].PrimaryMagazinesRemaining=6+1;
+					playerStatusPtr->WeaponSlot[a].SecondaryMagazinesRemaining=6+1;
+				}
+				a=SlotForThisWeapon(WEAPON_FLAMETHROWER);
+				if (a!=-1) {
+					playerStatusPtr->WeaponSlot[a].Possessed=1;
+					playerStatusPtr->WeaponSlot[a].PrimaryMagazinesRemaining=4+1;
+				}
+#endif
 				/* Conditional cudgel! */
 				a=SlotForThisWeapon(WEAPON_CUDGEL);
 				if (a!=-1) {

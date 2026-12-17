@@ -191,7 +191,14 @@
 	/* random time between 1.5 and 2 seconds,in fixed point, with granularity 1/32th second */
   	#define ALIEN_FAR_RETREAT_TIME				((48+(FastRandom()&0xF))*(ONE_FIXED>>5))
 	#define ALIEN_JUMPVELOCITY 					(8000)
+#if defined(__SWITCH__)
+	/* [Claude 17/12/2026] Pedido do usuario: o Alien "mentiroso" corria e saltava rapido demais
+	 * (estava na frente e, num salto que nao se via, ja estava nas costas). No filme ele e rapido,
+	 * mas mata pela surpresa. Corrida a 80% (12000 -> 9600 mm/s). Unidades: mm e mm/s. */
+	#define ALIEN_FORWARDVELOCITY 				(9600)
+#else
 	#define ALIEN_FORWARDVELOCITY 				(12000)
+#endif
 	#define ALIEN_CURVEDISTANCE 				(8000)
 	#define ALIEN_ATTACKDISTANCE_MIN			(2000)
 	/* Above (1500) for Ken: reduced from 2000 */
@@ -208,6 +215,22 @@
 	#define PRAETORIAN_WALKSPEED_FACTOR			((ONE_FIXED*6)/5)
 	#define PRAETORIAN_CRAWLSPEED_FACTOR		(ONE_FIXED*2)
 
+#if defined(__SWITCH__)
+	/* [Claude 17/12/2026] Salto (bote) pela metade, como pedido: comeca entre 1,5 e 4 m do jogador
+	 * (era 3 a 8 m) e desiste acima de 6 m (era 12 m). Velocidade do salto 25 -> 15 m/s, para que se
+	 * veja o Alien no ar (a 15 m/s ele ainda alcanca uns 7 m antes de cair, mais que os 4 m).
+	 * Chance de saltar a cada decisao 20% -> 12%. */
+	#define ALIEN_POUNCE_MAXRANGE 				(6000)
+	#define ALIEN_POUNCE_STARTMAXRANGE 			(4000)
+	#define ALIEN_POUNCE_MINRANGE 				(1500)
+	#define ALIEN_JUMP_SPEED					(15000)
+	#define PREDALIEN_JUMP_SPEED				(15000)
+	#define PRAETORIAN_JUMP_SPEED				(15000)
+
+	#define ALIEN_JUMPINESS						(7864)
+	#define PREDALIEN_JUMPINESS					(7864)
+	#define PRAETORIAN_JUMPINESS				(7864)
+#else
 	#define ALIEN_POUNCE_MAXRANGE 				(12000)
 	#define ALIEN_POUNCE_STARTMAXRANGE 			(8000)
 	#define ALIEN_POUNCE_MINRANGE 				(3000)
@@ -218,6 +241,7 @@
 	#define ALIEN_JUMPINESS						(13106)
 	#define PREDALIEN_JUMPINESS					(13106)
 	#define PRAETORIAN_JUMPINESS				(13106)
+#endif
 
 	#define ALIEN_MASS							(160)
 	#define PREDALIEN_MASS						(200)

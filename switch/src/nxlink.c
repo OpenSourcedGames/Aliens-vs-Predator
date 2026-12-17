@@ -59,6 +59,18 @@ int avp_switch_docked(void)
     return appletGetOperationMode() == AppletOperationMode_Console;
 }
 
+/* [Claude 17/12/2026] CPU a 1785 MHz durante carregamentos (recurso oficial do sistema, o mesmo dos
+ * jogos comerciais). Esse modo baixa a GPU ao minimo, por isso so vale com a tela de carga parada. */
+void avp_switch_cpu_boost(int on)
+{
+    static int current = -1;
+    if (current == on)
+        return;
+    Result rc = appletSetCpuBoostMode(on ? ApmCpuBoostMode_FastLoad : ApmCpuBoostMode_Normal);
+    avp_diag("cpu: impulso de carregamento %s (rc=0x%x)", on ? "ligado" : "desligado", rc);
+    current = on;
+}
+
 unsigned avp_switch_buttons(void)
 {
     static PadState pad;

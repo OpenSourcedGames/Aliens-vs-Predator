@@ -1980,6 +1980,7 @@ static int MainGame_Init(void) {
 
 	InitialiseGammaSettings(RequestedGammaSetting);
 
+	avp_switch_cpu_boost(1); /* [Claude 17/12/2026] CPU maxima so durante a carga */
 	avp_diag("fase: load_precompiled_shapes");
 	start_of_loaded_shapes = load_precompiled_shapes();
 
@@ -2005,6 +2006,7 @@ static int MainGame_Init(void) {
 
 	ResetFrameCounter();
 
+	avp_switch_cpu_boost(0); /* volta o clock normal antes do jogo: o impulso derruba a GPU */
 	avp_diag("fase: Game_Has_Loaded");
 	Game_Has_Loaded();
 	avp_diag("fase: carregamento concluido, entrando no laco do jogo");
@@ -2029,9 +2031,24 @@ static int MainGame_Update(void) {
 	/* [Claude 16/12/2026] diagnostico: detalha os 3 primeiros quadros e depois um sinal de vida a cada 300 */
 	static unsigned diagFrame = 0;
 	int diagDetail = (diagFrame < 3);
-	if (diagDetail || (diagFrame % 300) == 0)
+	if (diagDetail)
 		avp_diag("jogo: quadro %u", diagFrame);
 	diagFrame++;
+
+	/* [Claude 17/12/2026] Medicao por quadro (base das otimizacoes): simulacao (UpdateGame),
+	 * desenho (AvpShowViews + HUD), troca de tela (Flip, inclui a espera pela GPU e pelo vsync) e o
+	 * periodo total. A cada 300 quadros grava media e pior quadro de cada etapa, em ms. */
+	static Uint64 profFreq = 0, profLastStart = 0;
+	static double profSum[4], profMax[4];
+	static unsigned profN = 0;
+	Uint64 profT0 = SDL_GetPerformanceCounter(), profT1 = profT0, profT2 = profT0;
+	if (profFreq == 0) profFreq = SDL_GetPerformanceFrequency();
+	if (profLastStart) {
+		double period = (double)(profT0 - profLastStart) * 1000.0 / profFreq;
+		profSum[3] += period;
+		if (period > profMax[3]) profMax[3] = period;
+	}
+	profLastStart = profT0;
 
 	if(AvP.MainLoopRunning) {
 		CheckForWindowsMessages();
@@ -2045,13 +2062,15 @@ static int MainGame_Update(void) {
 
 				if (diagDetail) avp_diag("jogo: UpdateGame");
 				UpdateGame();
+				profT1 = SDL_GetPerformanceCounter();
 
 				if (diagDetail) avp_diag("jogo: AvpShowViews");
 				AvpShowViews();
 
 				if (diagDetail) avp_diag("jogo: MaintainHUD");
 				MaintainHUD();
-				
+				profT2 = SDL_GetPerformanceCounter();
+
 				CheckCDAndChooseTrackIfNeeded();
 #if defined(__SWITCH__)
 				{
@@ -2088,7 +2107,27 @@ static int MainGame_Update(void) {
 			ThisFramesRenderingHasFinished();
 
 			if (diagDetail) avp_diag("jogo: InGameFlipBuffers");
+			if (profT2 == profT0) profT1 = profT2 = SDL_GetPerformanceCounter(); /* quadro de menu */
 			InGameFlipBuffers();
+			{
+				Uint64 profT3 = SDL_GetPerformanceCounter();
+				double v[3] = { (double)(profT1 - profT0), (double)(profT2 - profT1), (double)(profT3 - profT2) };
+				int k;
+				for (k = 0; k < 3; k++) {
+					v[k] = v[k] * 1000.0 / profFreq;
+					profSum[k] += v[k];
+					if (v[k] > profMax[k]) profMax[k] = v[k];
+				}
+				if (++profN == 300) {
+					extern int NumActiveStBlocks;
+					avp_diag("perf: %.1f fps | simulacao %.1f (pior %.1f) | desenho %.1f (pior %.1f) | flip %.1f (pior %.1f) | quadro pior %.1f ms | objetos %d",
+					         1000.0 * profN / (profSum[3] > 0 ? profSum[3] : 1), profSum[0] / profN, profMax[0],
+					         profSum[1] / profN, profMax[1], profSum[2] / profN, profMax[2], profMax[3], NumActiveStBlocks);
+					memset(profSum, 0, sizeof(profSum));
+					memset(profMax, 0, sizeof(profMax));
+					profN = 0;
+				}
+			}
 
 			FrameCounterHandler();
 			{

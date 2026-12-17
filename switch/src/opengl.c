@@ -52,7 +52,13 @@ GLuint DefaultTexture;
 
 static enum TRANSLUCENCY_TYPE CurrentTranslucencyMode = TRANSLUCENCY_OFF;
 static enum FILTERING_MODE_ID CurrentFilteringMode = FILTERING_BILINEAR_OFF;
+#if defined(__SWITCH__)
+/* [Claude 17/12/2026] Fase 4 (Voodoo): filtragem trilinear com mipmaps nas texturas potencia de 2.
+ * Tira o cintilar das texturas distantes e, de quebra, reduz a leitura de memoria da GPU. */
+static GLenum TextureMinFilter = GL_LINEAR_MIPMAP_LINEAR;
+#else
 static GLenum TextureMinFilter = GL_LINEAR; //GL_LINEAR_MIPMAP_LINEAR;
+#endif
 static D3DTexture *CurrentlyBoundTexture = NULL;
 
 #if defined(_MSC_VER)
@@ -157,12 +163,19 @@ static void SetTranslucencyMode(enum TRANSLUCENCY_TYPE mode)
 
 #endif
 
+/* [Claude 17/12/2026] Fase 4 do plano (estetica Voodoo): neblina por pixel na GPU. vDepth e a distancia
+ * do vertice a camera em mm (aVertex.w); HUD e telas 2D tem w = 1 e ficam fora. A cor vai ao preto
+ * entre 20 e 80 m, no maximo 60%. uFog = 0 nas misturas multiplicativas (sombras, manchas), que
+ * virariam manchas pretas, e quando existe sdmc:/switch/avp/sem_neblina. */
+#define AVP_FOG_APPLY "\tgl_FragColor.rgb *= 1.0 - uFog * clamp((vDepth - 20000.0) / 60000.0, 0.0, 0.6);\n"
+
 static const char AVP_VERTEX_SHADER_SOURCE[] =
    SHADER_VERSION
    SHADER_PRAGMAS
    SHADER_SETUP
    "\n"
    "attribute HIGHP vec4 aVertex;\n"
+   "varying HIGHP float vDepth;\n" /* [Claude 17/12/2026] distancia para a neblina */
    "attribute HIGHP vec2 aTexCoord;\n"
    "attribute LOWP vec4 aColor0;\n"
    "attribute LOWP vec4 aColor1;\n"
@@ -174,6 +187,7 @@ static const char AVP_VERTEX_SHADER_SOURCE[] =
    "void main(void)\n"
    "{\n"
    "	gl_Position = aVertex;\n"
+   "	vDepth = aVertex.w;\n"
    "	vTexCoord	= aTexCoord;\n"
    "	vColor0		= aColor0;\n"
    "	vColor1     = aColor1;\n"
@@ -186,6 +200,7 @@ static const char AVP_VERTEX_SHADER_SOURCE_NO_SECONDARY[] =
    SHADER_SETUP
    "\n"
    "attribute HIGHP vec4 aVertex;\n"
+   "varying HIGHP float vDepth;\n" /* [Claude 17/12/2026] distancia para a neblina */
    "attribute HIGHP vec2 aTexCoord;\n"
    "attribute LOWP vec4 aColor0;\n"
    "\n"
@@ -195,6 +210,7 @@ static const char AVP_VERTEX_SHADER_SOURCE_NO_SECONDARY[] =
    "void main(void)\n"
    "{\n"
    "	gl_Position = aVertex;\n"
+   "	vDepth = aVertex.w;\n"
    "	vTexCoord	= aTexCoord;\n"
    "	vColor0		= aColor0;\n"
    "}\n"
@@ -206,6 +222,7 @@ static const char AVP_VERTEX_SHADER_SOURCE_NO_TEXTURE[] =
    SHADER_SETUP
    "\n"
    "attribute HIGHP vec4 aVertex;\n"
+   "varying HIGHP float vDepth;\n" /* [Claude 17/12/2026] distancia para a neblina */
    "attribute LOWP vec4 aColor0;\n"
    "\n"
    "varying LOWP vec4 vColor0;\n"
@@ -213,6 +230,7 @@ static const char AVP_VERTEX_SHADER_SOURCE_NO_TEXTURE[] =
    "void main(void)\n"
    "{\n"
    "	gl_Position = aVertex;\n"
+   "	vDepth = aVertex.w;\n"
    "	vColor0		= aColor0;\n"
    "}\n"
    ;
@@ -223,6 +241,7 @@ static const char AVP_VERTEX_SHADER_SOURCE_NO_COLOR[] =
    SHADER_SETUP
    "\n"
    "attribute HIGHP vec4 aVertex;\n"
+   "varying HIGHP float vDepth;\n" /* [Claude 17/12/2026] distancia para a neblina */
    "attribute HIGHP vec2 aTexCoord;\n"
    "\n"
    "varying HIGHP vec2 vTexCoord;\n"
@@ -230,6 +249,7 @@ static const char AVP_VERTEX_SHADER_SOURCE_NO_COLOR[] =
    "void main(void)\n"
    "{\n"
    "	gl_Position = aVertex;\n"
+   "	vDepth = aVertex.w;\n"
    "	vTexCoord	= aTexCoord;\n"
    "}\n"
    ;
@@ -240,6 +260,8 @@ static const char AVP_FRAGMENT_SHADER_SOURCE[] =
    SHADER_SETUP
    "\n"
    "uniform LOWP sampler2D uTexture;\n"
+   "uniform MEDIUMP float uFog;\n"
+   "varying HIGHP float vDepth;\n"
    "\n"
    "varying HIGHP vec2 vTexCoord;\n"
    "varying LOWP vec4 vColor0;\n"
@@ -251,6 +273,7 @@ static const char AVP_FRAGMENT_SHADER_SOURCE[] =
    "	MEDIUMP vec4 t       = texture2D( uTexture, vTexCoord );\n"
    "	if (t.a == 0.0) discard;\n"
    "	gl_FragColor = t * vColor0 + vColor1;\n"
+   AVP_FOG_APPLY
    "}\n"
    ;
 
@@ -260,6 +283,8 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_NO_SECONDARY[] =
    SHADER_SETUP
    "\n"
    "uniform LOWP sampler2D uTexture;\n"
+   "uniform MEDIUMP float uFog;\n"
+   "varying HIGHP float vDepth;\n"
    "\n"
    "varying HIGHP vec2 vTexCoord;\n"
    "varying LOWP vec4 vColor0;\n"
@@ -269,6 +294,7 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_NO_SECONDARY[] =
    "	MEDIUMP vec4 t       = texture2D( uTexture, vTexCoord );\n"
    "	if (t.a == 0.0) discard;\n"
    "	gl_FragColor = t * vColor0;\n"
+   AVP_FOG_APPLY
    "}\n"
    ;
 
@@ -291,6 +317,8 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_NO_DISCARD[] =
    SHADER_SETUP
    "\n"
    "uniform LOWP sampler2D uTexture;\n"
+   "uniform MEDIUMP float uFog;\n"
+   "varying HIGHP float vDepth;\n"
    "\n"
    "varying HIGHP vec2 vTexCoord;\n"
    "varying LOWP vec4 vColor0;\n"
@@ -300,6 +328,7 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_NO_DISCARD[] =
    "{\n"
    "	MEDIUMP vec4 t       = texture2D( uTexture, vTexCoord );\n"
    "	gl_FragColor = t * vColor0 + vColor1;\n"
+   AVP_FOG_APPLY
    "}\n"
    ;
 
@@ -309,6 +338,8 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_NO_SECONDARY_NO_DISCARD[] =
    SHADER_SETUP
    "\n"
    "uniform LOWP sampler2D uTexture;\n"
+   "uniform MEDIUMP float uFog;\n"
+   "varying HIGHP float vDepth;\n"
    "\n"
    "varying HIGHP vec2 vTexCoord;\n"
    "varying LOWP vec4 vColor0;\n"
@@ -317,6 +348,7 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_NO_SECONDARY_NO_DISCARD[] =
    "{\n"
    "	MEDIUMP vec4 t       = texture2D( uTexture, vTexCoord );\n"
    "	gl_FragColor = t * vColor0;\n"
+   AVP_FOG_APPLY
    "}\n"
    ;
 
@@ -326,6 +358,8 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_NO_COLOR_NO_DISCARD[] =
    SHADER_SETUP
    "\n"
    "uniform LOWP sampler2D uTexture;\n"
+   "uniform MEDIUMP float uFog;\n"
+   "varying HIGHP float vDepth;\n"
    "\n"
    "varying HIGHP vec2 vTexCoord;\n"
    "\n"
@@ -387,7 +421,14 @@ struct AvpShaderProgram {
 	int programObj;
 
 	int uTexture;
+	int uFog;      /* [Claude 17/12/2026] neblina: localizacao do uniform */
+	float fogSet;  /* ultimo valor enviado a este programa (-1 = nunca) */
 };
+
+/* [Claude 17/12/2026] neblina ligada (1) ou desligada (0) para o modo de mistura atual */
+static float AvpFogWanted = 1.0f;
+static int AvpFogDisabledByUser = -1;
+static void AvpApplyFogUniform(void);
 
 static const struct AvpShaderProgramSource AvpShaderProgramSources[AVP_SHADER_PROGRAM_MAX] = {
 	// AVP_SHADER_PROGRAM_DEFAULT
@@ -685,6 +726,8 @@ static int InitOpenGLPrograms(void) {
 
 		AvpShaderPrograms[i].programObj = program;
 		AvpShaderPrograms[i].uTexture = pglGetUniformLocation(program, "uTexture");
+		AvpShaderPrograms[i].uFog = pglGetUniformLocation(program, "uFog");
+		AvpShaderPrograms[i].fogSet = -1.0f;
 	}
 
 	return GL_TRUE;
@@ -739,6 +782,25 @@ void SelectProgram(enum AVP_SHADER_PROGRAM program) {
 		if (TextureUniformIndex >= 0) {
 			pglUniform1i(TextureUniformIndex, 0);
 		}
+	}
+	AvpApplyFogUniform();
+}
+
+/* [Claude 17/12/2026] envia uFog ao programa atual so quando o valor muda */
+static void AvpApplyFogUniform(void)
+{
+	struct AvpShaderProgram *p = &AvpShaderPrograms[CurrShaderProgram];
+	float want;
+
+	if (AvpFogDisabledByUser < 0) {
+		FILE *f = fopen("sdmc:/switch/avp/sem_neblina", "r");
+		AvpFogDisabledByUser = (f != NULL);
+		if (f) fclose(f);
+	}
+	want = AvpFogDisabledByUser ? 0.0f : AvpFogWanted;
+	if (p->uFog >= 0 && p->fogSet != want) {
+		pglUniform1f(p->uFog, want);
+		p->fogSet = want;
 	}
 }
 
@@ -894,10 +956,15 @@ static void CheckTranslucencyModeIsCorrect(enum TRANSLUCENCY_TYPE mode)
 		return;
 
 	FlushTriangleBuffers(1);
-	
+
 	SetTranslucencyMode(mode);
-		
+
 	CurrentTranslucencyMode = mode;
+
+	/* misturas multiplicativas nao recebem neblina */
+	AvpFogWanted = (mode == TRANSLUCENCY_COLOUR || mode == TRANSLUCENCY_INVCOLOUR
+	                || mode == TRANSLUCENCY_DARKENINGCOLOUR || mode == TRANSLUCENCY_JUSTSETZ) ? 0.0f : 1.0f;
+	AvpApplyFogUniform();
 }
 
 static void CheckTriangleBuffer(int rver, int rtri, D3DTexture *tex, enum TRANSLUCENCY_TYPE mode, enum FILTERING_MODE_ID filter)
@@ -1035,7 +1102,7 @@ GLuint CreateOGLTexture(D3DTexture *tex, unsigned char *buf)
 	if (!tex->IsNpot && TextureMinFilter != GL_LINEAR) {
 		// generate mipmaps if needed
 		// OpenGL 3.0 / ES 2 feature -- need fbo extension support
-		//pglGenerateMipmap(GL_TEXTURE_2D);
+		if (pglGenerateMipmap) pglGenerateMipmap(GL_TEXTURE_2D);
 	}
 
     tex->buf = NULL;

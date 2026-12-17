@@ -279,11 +279,43 @@ static void DeallocateLightElement(LIGHTELEMENT *lightElementPtr)
 
 void MakeLightElement(VECTORCH *positionPtr, enum LIGHTELEMENT_BEHAVIOUR_ID behaviourID)
 {
-	LIGHTELEMENT *lightElementPtr = AllocateLightElement();
-	LIGHTBLOCK *lightPtr = &(lightElementPtr->LightBlock);
+	LIGHTELEMENT *lightElementPtr;
+	LIGHTBLOCK *lightPtr;
+
+#if defined(__SWITCH__)
+	/* [Claude 17/12/2026] Fase 5, item 4 (uma luz por explosao): cada luz dinamica e calculada
+	 * vertice a vertice na CPU. Explosoes em cadeia (granadas, Aliens estourando juntos) criavam uma
+	 * luz cada. Agora uma explosao a menos de 3 m de outra recente reaproveita (e renova) aquela
+	 * luz, e no maximo 4 luzes de explosao ficam ativas. Faiscas seguem a mesma regra. */
+	if (behaviourID == LIGHTELEMENT_EXPLOSION || behaviourID == LIGHTELEMENT_ELECTRICAL_EXPLOSION
+	    || behaviourID == LIGHTELEMENT_ELECTRICAL_SPARKS)
+	{
+		int i, sameKind = 0;
+		for (i = 0; i < NumActiveLightElements; i++)
+		{
+			LIGHTELEMENT *e = &LightElementStorage[i];
+			if (e->BehaviourID != behaviourID) continue;
+			sameKind++;
+			{
+				int dx = e->LightBlock.LightWorld.vx - positionPtr->vx;
+				int dy = e->LightBlock.LightWorld.vy - positionPtr->vy;
+				int dz = e->LightBlock.LightWorld.vz - positionPtr->vz;
+				if (abs(dx) < 3000 && abs(dy) < 3000 && abs(dz) < 3000 && e->LifeTime > ONE_FIXED/2)
+				{
+					e->LifeTime = ONE_FIXED;
+					return;
+				}
+			}
+		}
+		if (sameKind >= 4) return;
+	}
+#endif
+
+	lightElementPtr = AllocateLightElement();
 
 	/* if we failed to make an element, get the hell out of here */
 	if (!lightElementPtr) return;
+	lightPtr = &(lightElementPtr->LightBlock);
 
 	lightElementPtr->BehaviourID = behaviourID;
 	lightElementPtr->LightBlock.LightWorld = *positionPtr;	

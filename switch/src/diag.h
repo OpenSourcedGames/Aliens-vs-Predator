@@ -20,6 +20,9 @@ int avp_switch_docked(void);
  * 6=L 7=R 8=ZL 9=ZR 10=+ 11=- 12=esquerda 13=cima 14=direita 15=baixo (direcional). */
 unsigned avp_switch_buttons(void);
 
+/* CPU a 1785 MHz durante carregamentos (abaixa a GPU: so com a tela de carga parada). */
+void avp_switch_cpu_boost(int on);
+
 #ifdef __cplusplus
 }
 #endif

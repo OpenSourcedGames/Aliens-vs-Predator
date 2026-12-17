@@ -380,6 +380,7 @@ void SetupFMVTexture(FMVTEXTURE *ftPtr)
 
 	pglBindTexture(GL_TEXTURE_2D, ftPtr->ImagePtr->D3DTexture->id);	
 	pglTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 128, 128, GL_RGBA, GL_UNSIGNED_BYTE, &ftPtr->RGBBuf[0]);
+	if (pglGenerateMipmap) pglGenerateMipmap(GL_TEXTURE_2D);
 
 }
 
@@ -424,6 +425,7 @@ void UpdateFMVTexture(FMVTEXTURE *ftPtr)
 
 			pglBindTexture(GL_TEXTURE_2D, ftPtr->ImagePtr->D3DTexture->id);
 			pglTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 128, 96, GL_RGBA, GL_UNSIGNED_BYTE, &ftPtr->RGBBuf[0]);
+			if (pglGenerateMipmap) pglGenerateMipmap(GL_TEXTURE_2D);
 		}
 		if (!alive)
 		{
@@ -466,7 +468,7 @@ void UpdateFMVTexture(FMVTEXTURE *ftPtr)
 	pglTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 128, 96, GL_RGBA, GL_UNSIGNED_BYTE, &ftPtr->RGBBuf[0]);
 
 	// if using mipmaps, they will need to be updated now
-	//pglGenerateMipmap(GL_TEXTURE_2D);
+	if (pglGenerateMipmap) pglGenerateMipmap(GL_TEXTURE_2D);
 }
 
 void ReleaseFMVTexture(FMVTEXTURE *ftPtr)

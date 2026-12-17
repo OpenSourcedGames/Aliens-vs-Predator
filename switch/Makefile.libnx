@@ -45,7 +45,13 @@ APP_AUTHOR := M4xw, (c) 1999-2000 Rebellion
 #---------------------------------------------------------------------------------
 # options for code generation
 #---------------------------------------------------------------------------------
-ARCH	:=	-march=armv8-a -mtune=cortex-a57 -mtp=soft -fPIE
+# [Claude 17/12/2026] Compilado para o processador exato do Switch (Tegra X1: 4x Cortex-A57 com CRC e
+# Crypto), e nao para um ARMv8 generico. LTO=1 (padrao) otimiza o programa inteiro na ligacao.
+ARCH	:=	-mcpu=cortex-a57+crc+crypto -mtp=soft -fPIE
+LTO		?=	1
+ifeq ($(LTO),1)
+ARCH	+=	-flto=auto -fno-fat-lto-objects
+endif
 
 DEFINES := -DUSE_OPENGL_ES=1 
 

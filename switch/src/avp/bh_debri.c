@@ -878,6 +878,31 @@ DISPLAYBLOCK *MakeHierarchicalDebris(STRATEGYBLOCK *parent_sbPtr,SECTION_DATA *r
 	
 	if( (NumActiveBlocks > maxobjects-5) || (NumActiveStBlocks > maxstblocks-5)) return NULL;
 
+#if defined(__SWITCH__)
+	/* [Claude 17/12/2026] Fase 5 do plano (quedas de quadro em explosoes): no maximo
+	 * HDEBRIS_SWITCH_MAX pedacos de corpo ativos. Cada pedaco e um objeto de fisica completo que
+	 * vive 8 s; varias explosoes seguidas somavam dezenas deles. Ao passar do limite, o pedaco mais
+	 * antigo recebe 1/4 s de vida e some derretendo, como faria normalmente. */
+	{
+		#define HDEBRIS_SWITCH_MAX 32
+		extern int NumActiveStBlocks;
+		extern STRATEGYBLOCK *ActiveStBlockList[];
+		int i, count = 0;
+		HDEBRIS_BEHAV_BLOCK *oldest = NULL;
+		for (i = 0; i < NumActiveStBlocks; i++) {
+			STRATEGYBLOCK *s = ActiveStBlockList[i];
+			if (s && s->I_SBtype == I_BehaviourHierarchicalFragment && s->SBdataptr) {
+				HDEBRIS_BEHAV_BLOCK *h = (HDEBRIS_BEHAV_BLOCK *)s->SBdataptr;
+				count++;
+				if (h->counter > ONE_FIXED/4 && (oldest == NULL || h->counter < oldest->counter))
+					oldest = h;
+			}
+		}
+		if (count >= HDEBRIS_SWITCH_MAX && oldest)
+			oldest->counter = ONE_FIXED/4;
+	}
+#endif
+
 	/* Right away, try to intercept all molotov cocktails! */
 	GLOBALASSERT(root);
 	if ((root->flags&section_data_notreal)==0) {
@@ -965,6 +990,7 @@ DISPLAYBLOCK *MakeHierarchicalDebris(STRATEGYBLOCK *parent_sbPtr,SECTION_DATA *r
 			
 		((HDEBRIS_BEHAV_BLOCK * ) sbPtr->SBdataptr)->counter = HDEBRIS_LIFETIME;
 		((HDEBRIS_BEHAV_BLOCK * ) sbPtr->SBdataptr)->smokes=0;
+		((HDEBRIS_BEHAV_BLOCK * ) sbPtr->SBdataptr)->restTime=0;
 
 		if (root->sempai->flags&section_flag_gibbwhenfragged) {
 			((HDEBRIS_BEHAV_BLOCK * ) sbPtr->SBdataptr)->GibbFactor=(ONE_FIXED>>1);
@@ -1549,7 +1575,27 @@ void HierarchicalFragmentBehaviour(STRATEGYBLOCK *sptr)
 			dynPtr->AngVelocity.EulerZ=0;
 		}
 	}
-	
+
+#if defined(__SWITCH__)
+	/* [Claude 17/12/2026] Fase 5: pedaco parado no chao por 1/2 s "dorme". IsStatic tira o pedaco
+	 * da colisao e da gravidade (dynamics.c so atualiza a posicao de desenho) e
+	 * OnlyCollideWithEnvironment impede que ele vire obstaculo para o jogador e os inimigos. */
+	if (!dynPtr->IsStatic) {
+		int moving = abs(dynPtr->LinVelocity.vx) + abs(dynPtr->LinVelocity.vy) + abs(dynPtr->LinVelocity.vz)
+		           + abs(dynPtr->LinImpulse.vx) + abs(dynPtr->LinImpulse.vy) + abs(dynPtr->LinImpulse.vz);
+		if (dynPtr->IsInContactWithFloor && moving < 400)
+			hdbhv->restTime += NormalFrameTime;
+		else
+			hdbhv->restTime = 0;
+		if (hdbhv->restTime > ONE_FIXED/2) {
+			dynPtr->IsStatic = 1;
+			dynPtr->OnlyCollideWithEnvironment = 1;
+			dynPtr->LinVelocity.vx = dynPtr->LinVelocity.vy = dynPtr->LinVelocity.vz = 0;
+			dynPtr->LinImpulse.vx = dynPtr->LinImpulse.vy = dynPtr->LinImpulse.vz = 0;
+		}
+	}
+#endif
+
 }
 
 

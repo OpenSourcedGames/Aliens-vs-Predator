@@ -27,7 +27,10 @@ typedef struct HierarchicalDebrisBehaviourType {
 	/* Silly stuff for bouncing sounds. */
 	int bouncelastframe;
 	enum soundindex Bounce_Sound;
-	
+
+	/* [Claude 17/12/2026] tempo parado no chao; passado o limite, o pedaco "dorme" (ver bh_debri.c) */
+	int restTime;
+
 } HDEBRIS_BEHAV_BLOCK;
 
 // extern functions
