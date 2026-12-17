@@ -4931,6 +4931,14 @@ extern void DrawMainMenusBackdrop(void)
 	{
 		DrawAvPMenuGfx(AVPMENUGFX_BACKDROP,0,0,ONE_FIXED+1,AVPMENUFORMAT_LEFTJUSTIFIED);
 	}
+#if defined(__SWITCH__)
+	/* [Claude 16/12/2026] O PlayMenuBackgroundBink ja limpa a tela antes de desenhar o video, e o
+	 * ScreenBuffer do DirectDraw nao existe neste port: as faixas pretas abaixo escreviam num ponteiro
+	 * invalido e derrubavam o jogo logo depois dos logos (Show_Presents). */
+	else
+	{
+	}
+#else
 	else
 	{
 		extern unsigned char *ScreenBuffer;
@@ -4949,10 +4957,11 @@ extern void DrawMainMenusBackdrop(void)
 		i = ScreenDescriptorBlock.SDB_Width * 60 /2;
 		do
 		{
-			*screenPtr++=0; 
+			*screenPtr++=0;
 		}
 		while(--i);
 	}
+#endif /* __SWITCH__ */
 
 
 

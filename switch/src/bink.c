@@ -230,6 +230,8 @@ static BOOL InitAudioOutput(struct binkMovie *m, AVFrame *f)
 		m->alFreeBuffers[i] = m->alBuffers[i];
 	m->alNumFreeBuffers = AUDIOQUEUESIZE;
 	m->alInited = TRUE;
+	avp_diag("bink: audio iniciado: %d canais -> %d, %d Hz, formato %d, ganho %.3f, erroAL=0x%x",
+	         inChannels, m->alNumChannels, m->alSampleRate, f->format, m->gain, (unsigned)alGetError());
 	return TRUE;
 }
 
@@ -263,6 +265,18 @@ static void QueueAudioFrame(struct binkMovie *m, AVFrame *f)
 	alGetSourcei(m->alSource, AL_SOURCE_STATE, &state);
 	if (state != AL_PLAYING)
 		alSourcePlay(m->alSource);
+
+	{
+		static int diagQueued = 0;
+		if (diagQueued < 3) {
+			ALfloat g = 0;
+			alGetSourcef(m->alSource, AL_GAIN, &g);
+			alGetSourcei(m->alSource, AL_SOURCE_STATE, &state);
+			avp_diag("bink: audio na fila: %d amostras, ganho %.3f, estado 0x%x, erroAL=0x%x",
+			         got, g, (unsigned)state, (unsigned)alGetError());
+			diagQueued++;
+		}
+	}
 }
 
 /*-----------------------------------------------------------------------------------------------*/

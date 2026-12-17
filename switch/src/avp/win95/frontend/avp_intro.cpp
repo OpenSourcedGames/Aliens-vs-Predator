@@ -23,7 +23,9 @@ void Show_ARebellionGame(void);
 void Show_AvPLogo(void);
 extern void ShowSplashScreens(void);
 extern void Show_WinnerScreen(void);
-extern void PlayBinkedFMV(char *filenamePtr);
+/* [Claude 16/12/2026] declarado com 1 parametro, mas a funcao (bink.c) recebe o volume: o volume
+ * chegava com lixo da memoria e os logos da Fox/Rebellion tocavam sem som. */
+extern void PlayBinkedFMV(char *filenamePtr, int volume);
 extern void DrawMainMenusBackdrop(void);
 extern void FadedScreen(int alpha);
 
@@ -62,7 +64,7 @@ extern void PlayIntroSequence(void)
 	FlipBuffers();
 	ClearScreenToBlack();
 
-	PlayBinkedFMV("FMVs/logos.bik");
+	PlayBinkedFMV("FMVs/logos.bik", 127);
 	//PlayFMV("FMVs/rebellion.smk");
 
 	StartMenuMusic();
