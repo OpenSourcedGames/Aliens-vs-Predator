@@ -218,9 +218,9 @@ static AVPMENU_ELEMENT AvPMenu_VideoModeOptions[] =
 
 #if defined(__SWITCH__)
 /* [Claude 17/12/2026] Modo grafico (main.c, AvP_GraphicsMode): Performance = supersampling 1,5x,
- * Visual Quality = 2x. Nos menus de opcoes do menu principal e da pausa; vale no quadro seguinte. */
+ * Voodoo 3 3000 Mode = 2x e halo das luzes (homenagem a placa 3dfx). Nos menus de opcoes do menu principal e da pausa; vale no quadro seguinte. */
 extern int AvP_GraphicsMode;
-static char *GraphicsModeNames[] = { "Performance", "Visual Quality" };
+static char *GraphicsModeNames[] = { "Performance", "Voodoo 3 3000 Mode" };
 #define SWITCH_GRAPHICSMODE_ELEMENT \
 	{AVPMENU_ELEMENT_TEXTSLIDER_POINTER, {TEXTSTRING_SWITCH_GRAPHICSMODE_NEW}, {1}, {&AvP_GraphicsMode}, \
 	 {.TextSliderStringPointer = GraphicsModeNames}, TEXTSTRING_SWITCH_GRAPHICSMODE_HELP_NEW},

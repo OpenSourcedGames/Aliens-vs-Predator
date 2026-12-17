@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "oglfunc.h"
+#include "diag.h" /* [Claude 17/12/2026] avp_diag (log do halo) */
 
 #include "fixer.h"
 
@@ -399,6 +400,73 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_RESOLVE[] =
    "}\n"
    ;
 
+/* [Claude 17/12/2026] Halo das luzes do Voodoo 3 3000 Mode (D3D_VoodooHalo). Nas placas 3dfx as luzes
+ * vermelhas, verdes e brancas "vazavam" num brilho difuso em volta. Tres passes pequenos:
+ * HALO_DOWN reduz a imagem a 1/4 com media de 4x4 pixels e, no primeiro passe, guarda so o que e
+ * brilhante em QUALQUER canal (o maior de r, g, b: vermelho puro e verde puro contam tanto quanto
+ * branco); HALO_BLUR desfoca em uma direcao (gaussiana de 9 pontos com 5 leituras); HALO_ADD soma o
+ * halo de volta na imagem com a intensidade escolhida. uParams.x = limiar ou intensidade,
+ * uParams.y = 1 aplica o limiar. */
+static const char AVP_FRAGMENT_SHADER_SOURCE_HALO_DOWN[] =
+   SHADER_VERSION
+   SHADER_PRAGMAS
+   SHADER_SETUP
+   "\n"
+   "uniform LOWP sampler2D uTexture;\n"
+   "uniform HIGHP vec2 uTexel;\n"
+   "uniform MEDIUMP vec2 uParams;\n"
+   "varying HIGHP vec2 vTexCoord;\n"
+   "\n"
+   "void main(void)\n"
+   "{\n"
+   "	MEDIUMP vec4 c = texture2D( uTexture, vTexCoord + vec2(-uTexel.x, -uTexel.y) );\n"
+   "	c += texture2D( uTexture, vTexCoord + vec2( uTexel.x, -uTexel.y) );\n"
+   "	c += texture2D( uTexture, vTexCoord + vec2(-uTexel.x,  uTexel.y) );\n"
+   "	c += texture2D( uTexture, vTexCoord + vec2( uTexel.x,  uTexel.y) );\n"
+   "	c *= 0.25;\n"
+   "	if (uParams.y > 0.5) {\n"
+   "		MEDIUMP float m = max(c.r, max(c.g, c.b));\n"
+   "		c.rgb *= smoothstep(uParams.x, 1.0, m);\n"
+   "	}\n"
+   "	gl_FragColor = vec4(c.rgb, 1.0);\n"
+   "}\n"
+   ;
+
+static const char AVP_FRAGMENT_SHADER_SOURCE_HALO_BLUR[] =
+   SHADER_VERSION
+   SHADER_PRAGMAS
+   SHADER_SETUP
+   "\n"
+   "uniform LOWP sampler2D uTexture;\n"
+   "uniform HIGHP vec2 uTexel;\n"
+   "varying HIGHP vec2 vTexCoord;\n"
+   "\n"
+   "void main(void)\n"
+   "{\n"
+   "	MEDIUMP vec3 c = texture2D( uTexture, vTexCoord ).rgb * 0.2270270;\n"
+   "	c += texture2D( uTexture, vTexCoord + uTexel * 1.3846154 ).rgb * 0.3162162;\n"
+   "	c += texture2D( uTexture, vTexCoord - uTexel * 1.3846154 ).rgb * 0.3162162;\n"
+   "	c += texture2D( uTexture, vTexCoord + uTexel * 3.2307692 ).rgb * 0.0702703;\n"
+   "	c += texture2D( uTexture, vTexCoord - uTexel * 3.2307692 ).rgb * 0.0702703;\n"
+   "	gl_FragColor = vec4(c, 1.0);\n"
+   "}\n"
+   ;
+
+static const char AVP_FRAGMENT_SHADER_SOURCE_HALO_ADD[] =
+   SHADER_VERSION
+   SHADER_PRAGMAS
+   SHADER_SETUP
+   "\n"
+   "uniform LOWP sampler2D uTexture;\n"
+   "uniform MEDIUMP vec2 uParams;\n"
+   "varying HIGHP vec2 vTexCoord;\n"
+   "\n"
+   "void main(void)\n"
+   "{\n"
+   "	gl_FragColor = vec4(texture2D( uTexture, vTexCoord ).rgb * uParams.x, 1.0);\n"
+   "}\n"
+   ;
+
 enum AVP_VERTEX_SHADER {
 	AVP_VERTEX_SHADER_DEFAULT,
 	AVP_VERTEX_SHADER_NO_TEXTURE,
@@ -415,6 +483,9 @@ enum AVP_FRAGMENT_SHADER {
 	AVP_FRAGMENT_SHADER_NO_SECONDARY_NO_DISCARD,
 	AVP_FRAGMENT_SHADER_NO_COLOR_NO_DISCARD,
 	AVP_FRAGMENT_SHADER_RESOLVE,
+	AVP_FRAGMENT_SHADER_HALO_DOWN,
+	AVP_FRAGMENT_SHADER_HALO_BLUR,
+	AVP_FRAGMENT_SHADER_HALO_ADD,
 	AVP_FRAGMENT_SHADER_MAX
 };
 
@@ -432,7 +503,10 @@ static const char* AvpFragmentShaderSources[AVP_FRAGMENT_SHADER_MAX] = {
 	AVP_FRAGMENT_SHADER_SOURCE_NO_SECONDARY,
 	AVP_FRAGMENT_SHADER_SOURCE_NO_SECONDARY_NO_DISCARD,
 	AVP_FRAGMENT_SHADER_SOURCE_NO_COLOR_NO_DISCARD,
-	AVP_FRAGMENT_SHADER_SOURCE_RESOLVE
+	AVP_FRAGMENT_SHADER_SOURCE_RESOLVE,
+	AVP_FRAGMENT_SHADER_SOURCE_HALO_DOWN,
+	AVP_FRAGMENT_SHADER_SOURCE_HALO_BLUR,
+	AVP_FRAGMENT_SHADER_SOURCE_HALO_ADD
 };
 
 struct AvpShaderProgramSource {
@@ -454,7 +528,8 @@ struct AvpShaderProgram {
 	int uTexture;
 	int uFog;      /* [Claude 17/12/2026] neblina: localizacao do uniform */
 	float fogSet;  /* ultimo valor enviado a este programa (-1 = nunca) */
-	int uTexel;    /* [Claude 17/12/2026] resolve: tamanho de 1 pixel interno (so no RESOLVE) */
+	int uTexel;    /* [Claude 17/12/2026] resolve/halo: tamanho de 1 pixel da textura lida */
+	int uParams;   /* [Claude 17/12/2026] halo: limiar ou intensidade */
 };
 
 /* [Claude 17/12/2026] neblina ligada (1) ou desligada (0) para o modo de mistura atual */
@@ -497,6 +572,21 @@ static const struct AvpShaderProgramSource AvpShaderProgramSources[AVP_SHADER_PR
 	{
 		AVP_VERTEX_SHADER_NO_COLOR,
 		AVP_FRAGMENT_SHADER_RESOLVE
+	},
+	// AVP_SHADER_PROGRAM_HALO_DOWN
+	{
+		AVP_VERTEX_SHADER_NO_COLOR,
+		AVP_FRAGMENT_SHADER_HALO_DOWN
+	},
+	// AVP_SHADER_PROGRAM_HALO_BLUR
+	{
+		AVP_VERTEX_SHADER_NO_COLOR,
+		AVP_FRAGMENT_SHADER_HALO_BLUR
+	},
+	// AVP_SHADER_PROGRAM_HALO_ADD
+	{
+		AVP_VERTEX_SHADER_NO_COLOR,
+		AVP_FRAGMENT_SHADER_HALO_ADD
 	}
 };
 
@@ -514,6 +604,12 @@ static const unsigned int AvpShaderProgramAttributes[AVP_SHADER_PROGRAM_MAX+1] =
 	// AVP_SHADER_PROGRAM_NO_COLOR_NO_DISCARD
 	(1 << OPENGL_VERTEX_ATTRIB_INDEX) | (1 << OPENGL_TEXCOORD_ATTRIB_INDEX) | (0 << OPENGL_COLOR0_ATTRIB_INDEX) | (0 << OPENGL_COLOR1_ATTRIB_INDEX),
 	// AVP_SHADER_PROGRAM_RESOLVE
+	(1 << OPENGL_VERTEX_ATTRIB_INDEX) | (1 << OPENGL_TEXCOORD_ATTRIB_INDEX) | (0 << OPENGL_COLOR0_ATTRIB_INDEX) | (0 << OPENGL_COLOR1_ATTRIB_INDEX),
+	// AVP_SHADER_PROGRAM_HALO_DOWN
+	(1 << OPENGL_VERTEX_ATTRIB_INDEX) | (1 << OPENGL_TEXCOORD_ATTRIB_INDEX) | (0 << OPENGL_COLOR0_ATTRIB_INDEX) | (0 << OPENGL_COLOR1_ATTRIB_INDEX),
+	// AVP_SHADER_PROGRAM_HALO_BLUR
+	(1 << OPENGL_VERTEX_ATTRIB_INDEX) | (1 << OPENGL_TEXCOORD_ATTRIB_INDEX) | (0 << OPENGL_COLOR0_ATTRIB_INDEX) | (0 << OPENGL_COLOR1_ATTRIB_INDEX),
+	// AVP_SHADER_PROGRAM_HALO_ADD
 	(1 << OPENGL_VERTEX_ATTRIB_INDEX) | (1 << OPENGL_TEXCOORD_ATTRIB_INDEX) | (0 << OPENGL_COLOR0_ATTRIB_INDEX) | (0 << OPENGL_COLOR1_ATTRIB_INDEX),
 	// AVP_SHADER_PROGRAM_MAX
 	0
@@ -768,6 +864,7 @@ static int InitOpenGLPrograms(void) {
 		AvpShaderPrograms[i].uFog = pglGetUniformLocation(program, "uFog");
 		AvpShaderPrograms[i].fogSet = -1.0f;
 		AvpShaderPrograms[i].uTexel = pglGetUniformLocation(program, "uTexel");
+		AvpShaderPrograms[i].uParams = pglGetUniformLocation(program, "uParams");
 	}
 
 	return GL_TRUE;
@@ -2328,6 +2425,136 @@ void DrawFullscreenTexture_Resolve(int texureObject, int texWidth, int texHeight
 
 	FlushTriangleBuffers(0);
 	pglBindTexture(GL_TEXTURE_2D, 0);
+}
+
+/* [Claude 17/12/2026] ---- Halo das luzes do Voodoo 3 3000 Mode ----
+ * Chamado no fim de cada quadro do cenario (AvpShowViews), antes do HUD: o halo vai para a propria
+ * imagem do cenario, entao HUD, menus e telas de estatisticas desenhados depois ficam nitidos.
+ * Imagens do halo: 1/4 da imagem interna (HaloTex[0]) e 1/16 (HaloTex[1] e [2], blur em pingue-pongue).
+ * Ajuste sem recompilar: sdmc:/switch/avp/halo.txt com "intensidade limiar" (padrao "0.85 0.62");
+ * intensidade 0 desliga o halo. */
+static GLuint HaloFbo = 0;
+static GLuint HaloTex[3];
+static int HaloSrcW = 0, HaloSrcH = 0;
+static int HaloW4, HaloH4, HaloW16, HaloH16;
+static float HaloIntensity = -1.0f, HaloThreshold = 0.62f;
+
+static GLuint HaloCreateTexture(int w, int h)
+{
+	GLuint t;
+	pglGenTextures(1, &t);
+	pglBindTexture(GL_TEXTURE_2D, t);
+	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	pglTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+	return t;
+}
+
+/* desenha a tela inteira do alvo atual com 'program', lendo 'tex'; nao mexe na mistura de cores */
+static void HaloPass(enum AVP_SHADER_PROGRAM program, GLuint tex, float texelX, float texelY,
+                     float p0, float p1)
+{
+	int j;
+	struct AvpShaderProgram *p = &AvpShaderPrograms[program];
+
+	CheckTriangleBuffer(4, 0, (D3DTexture *)-1, -1, -1);
+	SelectProgram(program);
+	if (p->uTexel >= 0) pglUniform2f(p->uTexel, texelX, texelY);
+	if (p->uParams >= 0) pglUniform2f(p->uParams, p0, p1);
+	pglBindTexture(GL_TEXTURE_2D, tex);
+
+	for (j = 0; j < 4; j++) {
+		varrp->v[0] = (j == 1 || j == 2) ?  1.0f : -1.0f;
+		varrp->v[1] = (j >= 2)           ?  1.0f : -1.0f;
+		varrp->v[2] = -1.0f;
+		varrp->v[3] =  1.0f;
+		varrp->t[0] = (j == 1 || j == 2) ?  1.0f :  0.0f;
+		varrp->t[1] = (j >= 2)           ?  1.0f :  0.0f;
+		varrp->c[0] = varrp->c[1] = varrp->c[2] = varrp->c[3] = 255;
+		varrp->s[0] = varrp->s[1] = varrp->s[2] = varrp->s[3] = 0;
+		varrp++;
+		varrc++;
+	}
+	FlushTriangleBuffers(0);
+}
+
+void D3D_VoodooHalo(unsigned int mainFbo, unsigned int mainTex, int w, int h)
+{
+	int i;
+
+	if (!pglUniform2f || w <= 0 || h <= 0)
+		return;
+
+	if (HaloIntensity < 0.0f) {
+		FILE *f = fopen("sdmc:/switch/avp/halo.txt", "r");
+		float a, b;
+		HaloIntensity = 0.85f;
+		if (f) {
+			int n = fscanf(f, "%f %f", &a, &b);
+			if (n >= 1 && a >= 0.0f && a <= 3.0f) HaloIntensity = a;
+			if (n >= 2 && b >= 0.0f && b < 1.0f) HaloThreshold = b;
+			fclose(f);
+		}
+		avp_diag("video: halo Voodoo, intensidade %.2f, limiar %.2f", HaloIntensity, HaloThreshold);
+	}
+	if (HaloIntensity <= 0.0f)
+		return;
+
+	/* termina o que estava na fila antes de trocar de alvo */
+	FlushTriangleBuffers(0);
+
+	if (HaloSrcW != w || HaloSrcH != h) {
+		if (HaloFbo == 0)
+			pglGenFramebuffers(1, &HaloFbo);
+		else
+			pglDeleteTextures(3, HaloTex);
+		HaloW4 = w / 4;   HaloH4 = h / 4;
+		HaloW16 = w / 16; HaloH16 = h / 16;
+		HaloTex[0] = HaloCreateTexture(HaloW4, HaloH4);
+		HaloTex[1] = HaloCreateTexture(HaloW16, HaloH16);
+		HaloTex[2] = HaloCreateTexture(HaloW16, HaloH16);
+		HaloSrcW = w; HaloSrcH = h;
+		avp_diag("video: halo Voodoo %dx%d -> %dx%d -> %dx%d", w, h, HaloW4, HaloH4, HaloW16, HaloH16);
+	}
+
+	pglDisable(GL_DEPTH_TEST);
+	pglDepthMask(GL_FALSE);
+	pglBlendFunc(GL_ONE, GL_ZERO);
+
+	pglBindFramebuffer(GL_FRAMEBUFFER, HaloFbo);
+
+	/* 1) cenario -> 1/4, so o brilhante (cada leitura bilinear cobre 2x2: media de 4x4) */
+	pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, HaloTex[0], 0);
+	pglViewport(0, 0, HaloW4, HaloH4);
+	HaloPass(AVP_SHADER_PROGRAM_HALO_DOWN, mainTex, 1.0f / w, 1.0f / h, HaloThreshold, 1.0f);
+
+	/* 2) 1/4 -> 1/16 */
+	pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, HaloTex[1], 0);
+	pglViewport(0, 0, HaloW16, HaloH16);
+	HaloPass(AVP_SHADER_PROGRAM_HALO_DOWN, HaloTex[0], 1.0f / HaloW4, 1.0f / HaloH4, 0.0f, 0.0f);
+
+	/* 3) desfoque horizontal e vertical, duas vezes (halo largo e macio) */
+	for (i = 0; i < 2; i++) {
+		pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, HaloTex[2], 0);
+		HaloPass(AVP_SHADER_PROGRAM_HALO_BLUR, HaloTex[1], 1.0f / HaloW16, 0.0f, 0.0f, 0.0f);
+		pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, HaloTex[1], 0);
+		HaloPass(AVP_SHADER_PROGRAM_HALO_BLUR, HaloTex[2], 0.0f, 1.0f / HaloH16, 0.0f, 0.0f);
+	}
+
+	/* 4) soma o halo na imagem do cenario */
+	pglBindFramebuffer(GL_FRAMEBUFFER, mainFbo);
+	pglViewport(0, 0, w, h);
+	pglBlendFunc(GL_ONE, GL_ONE);
+	HaloPass(AVP_SHADER_PROGRAM_HALO_ADD, HaloTex[1], 0.0f, 0.0f, HaloIntensity, 0.0f);
+
+	/* devolve o estado que o resto do desenho espera (e o que os caches do opengl.c dizem) */
+	pglEnable(GL_DEPTH_TEST);
+	pglDepthMask(GL_TRUE);
+	SetTranslucencyMode(CurrentTranslucencyMode);
+	pglBindTexture(GL_TEXTURE_2D, DefaultTexture);
+	CurrentlyBoundTexture = NULL;
 }
 
 void D3D_HUD_Setup()

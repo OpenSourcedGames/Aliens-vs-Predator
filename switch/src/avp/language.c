@@ -120,7 +120,7 @@ char *GetTextString(enum TEXTSTRING_ID stringID)
 			case TEXTSTRING_MAINMENU_CREDITS_NEW: return "Credits";
 			case TEXTSTRING_MAINMENU_CREDITS_HELP_NEW: return "View the credits.";
 			case TEXTSTRING_SWITCH_GRAPHICSMODE_NEW: return "Graphics Mode";
-			case TEXTSTRING_SWITCH_GRAPHICSMODE_HELP_NEW: return "Performance: smoother frame rate. Visual Quality: softer 3dfx Voodoo look (2x supersampling), heavier on the GPU.";
+			case TEXTSTRING_SWITCH_GRAPHICSMODE_HELP_NEW: return "Performance: smoother frame rate. Voodoo 3 3000 Mode: a tribute to the 3dfx Voodoo3 3000, with 2x supersampling and glowing light halos. Heavier on the GPU.";
 			default: break;
 		}
 	}

@@ -723,6 +723,14 @@ void AvpShowViews(void)
 		KRenderItems(Global_VDB_Ptr);
 	}
 
+#if defined(__SWITCH__)
+	{
+		/* [Claude 17/12/2026] halo das luzes do Voodoo 3 3000 Mode: cenario pronto, HUD ainda nao */
+		extern void AvpVoodooHaloFrame(void);
+		AvpVoodooHaloFrame();
+	}
+#endif
+
 	PlatformSpecificShowViewExit(Global_VDB_Ptr, &ScreenDescriptorBlock);
 
 	#if SupportZBuffering

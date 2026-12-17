@@ -143,7 +143,7 @@ static GLuint FramebufferDepthObject;
 
 #if defined(__SWITCH__)
 /* [Claude 17/12/2026] Modo grafico escolhido pelo jogador em Audio/Visual Options (menu principal e
- * pausa): 0 = Performance (supersampling 1,5x), 1 = Visual Quality (2x, o visual Voodoo completo,
+ * pausa): 0 = Performance (supersampling 1,5x), 1 = Voodoo 3 3000 Mode (2x e halo das luzes, o visual Voodoo completo,
  * mais pesado na GPU). Gravado em sdmc:/switch/avp/modo_grafico.txt. A troca vale no quadro
  * seguinte, sem recarregar a fase (AvpApplyGraphicsMode, chamado na troca de quadros). */
 int AvP_GraphicsMode = 0;
@@ -197,6 +197,15 @@ static float AvpGraphicsModeScale(int mode)
 	return ss;
 }
 
+/* Halo das luzes: so no Voodoo 3 3000 Mode, no fim do desenho do cenario (avpview.c). */
+void AvpVoodooHaloFrame(void)
+{
+	extern void D3D_VoodooHalo(unsigned int mainFbo, unsigned int mainTex, int w, int h);
+	if (AvP_GraphicsMode != 1 || AvpGraphicsModeApplied != 1 || RenderingMode != RENDERING_MODE_OPENGL)
+		return;
+	D3D_VoodooHalo(FramebufferObject, FramebufferTexture, FramebufferTextureWidth, FramebufferTextureHeight);
+}
+
 /* (Re)aloca a imagem interna e o z-buffer no tamanho do modo atual. Chamar fora de um quadro. */
 static void AvpApplyGraphicsMode(void)
 {
@@ -229,7 +238,7 @@ static void AvpApplyGraphicsMode(void)
 	}
 
 	avp_diag("video: modo %s, tela %dx%d, desenho interno %dx%d (supersampling %.2fx)",
-	         AvP_GraphicsMode ? "Visual Quality" : "Performance",
+	         AvP_GraphicsMode ? "Voodoo 3 3000 Mode" : "Performance",
 	         FramebufferBaseWidth, FramebufferBaseHeight,
 	         FramebufferTextureWidth, FramebufferTextureHeight, ss);
 	AvpGraphicsModeApplied = AvP_GraphicsMode;
