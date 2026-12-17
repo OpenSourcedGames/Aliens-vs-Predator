@@ -1742,7 +1742,10 @@ void InGameFlipBuffers()
 
 #if defined(__SWITCH__)
 	/* [Claude 17/12/2026] reducao com filtro Voodoo (ver AVP_FRAGMENT_SHADER_SOURCE_RESOLVE) */
-	DrawFullscreenTexture_Resolve(FramebufferTexture, FramebufferTextureWidth, FramebufferTextureHeight);
+	if (AvpGraphicsModeApplied == 1) /* Voodoo 3 3000 Mode: saida 16 bits com filtro */
+		DrawFullscreenTexture_Voodoo(FramebufferTexture, FramebufferTextureWidth, FramebufferTextureHeight);
+	else
+		DrawFullscreenTexture_Resolve(FramebufferTexture, FramebufferTextureWidth, FramebufferTextureHeight);
 #else
 	DrawFullscreenTexture(FramebufferTexture);
 #endif

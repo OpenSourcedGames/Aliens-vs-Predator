@@ -400,6 +400,57 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_RESOLVE[] =
    "}\n"
    ;
 
+/* [Claude 17/12/2026] Saida de video do Voodoo 3 3000 Mode (documento do port do Wii, item 2:
+ * "EFB em RGB565 com dithering + GX_SetCopyFilter"). As placas 3dfx desenhavam em 16 bits
+ * (RGB565) com dithering ordenado 4x4, e o filtro da saida de video misturava os pixels vizinhos:
+ * o pontilhado do dithering vira uma suavidade granulada, a "cara" das Voodoo. Aqui: cada pixel
+ * interno (supersampling 2x) e reduzido a 565 com a matriz de Bayer 4x4 da posicao dele; a media
+ * 2x2 faz o papel do filtro da Voodoo3 e uParams.y mistura as linhas de cima e de baixo (o filtro
+ * vertical da copia no Wii). uParams.x = 1 liga o 16 bits. */
+static const char AVP_FRAGMENT_SHADER_SOURCE_RESOLVE_VOODOO[] =
+   SHADER_VERSION
+   SHADER_PRAGMAS
+   SHADER_SETUP
+   "\n"
+   "uniform LOWP sampler2D uTexture;\n"
+   "uniform HIGHP vec2 uTexel;\n"
+   "uniform MEDIUMP vec2 uParams;\n"
+   "\n"
+   "varying HIGHP vec2 vTexCoord;\n"
+   "\n"
+   "HIGHP float Bayer2(HIGHP vec2 a)\n"
+   "{\n"
+   "	a = floor(a);\n"
+   "	return fract(dot(a, vec2(0.5, a.y * 0.75)));\n"
+   "}\n"
+   "\n"
+   "MEDIUMP vec3 Voodoo565(HIGHP vec2 uv)\n"
+   "{\n"
+   "	MEDIUMP vec3 c = texture2D( uTexture, uv ).rgb;\n"
+   "	HIGHP vec2 p = floor(uv / uTexel);\n"
+   "	HIGHP float d = Bayer2(0.5 * p) * 0.25 + Bayer2(p);\n"
+   "	MEDIUMP vec3 lv = vec3(31.0, 63.0, 31.0);\n"
+   "	MEDIUMP vec3 q = min(floor(c * lv + d), lv) / lv;\n"
+   "	return mix(c, q, uParams.x);\n"
+   "}\n"
+   "\n"
+   "void main(void)\n"
+   "{\n"
+   "	HIGHP vec2 d = uTexel * 0.5;\n"
+   "	MEDIUMP vec3 c = Voodoo565( vTexCoord + vec2(-d.x, -d.y) );\n"
+   "	c += Voodoo565( vTexCoord + vec2( d.x, -d.y) );\n"
+   "	c += Voodoo565( vTexCoord + vec2(-d.x,  d.y) );\n"
+   "	c += Voodoo565( vTexCoord + vec2( d.x,  d.y) );\n"
+   "	c *= 0.25;\n"
+   "	if (uParams.y > 0.0) {\n"
+   "		MEDIUMP vec3 v = texture2D( uTexture, vTexCoord + vec2(0.0, uTexel.y * 2.0) ).rgb;\n"
+   "		v += texture2D( uTexture, vTexCoord - vec2(0.0, uTexel.y * 2.0) ).rgb;\n"
+   "		c = c * (1.0 - 2.0 * uParams.y) + v * uParams.y;\n"
+   "	}\n"
+   "	gl_FragColor = vec4(c, 1.0);\n"
+   "}\n"
+   ;
+
 /* [Claude 17/12/2026] Halo das luzes do Voodoo 3 3000 Mode (D3D_VoodooHalo). Nas placas 3dfx as luzes
  * vermelhas, verdes e brancas "vazavam" num brilho difuso em volta. Tres passes pequenos:
  * HALO_DOWN reduz a imagem a 1/4 com media de 4x4 pixels e, no primeiro passe, guarda so o que e
@@ -426,7 +477,7 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_HALO_DOWN[] =
    "	c *= 0.25;\n"
    "	if (uParams.y > 0.5) {\n"
    "		MEDIUMP float m = max(c.r, max(c.g, c.b));\n"
-   "		c.rgb *= smoothstep(uParams.x, 1.0, m);\n"
+   "		c.rgb *= smoothstep(uParams.x, min(uParams.x + 0.35, 1.0), m);\n"
    "	}\n"
    "	gl_FragColor = vec4(c.rgb, 1.0);\n"
    "}\n"
@@ -486,6 +537,7 @@ enum AVP_FRAGMENT_SHADER {
 	AVP_FRAGMENT_SHADER_HALO_DOWN,
 	AVP_FRAGMENT_SHADER_HALO_BLUR,
 	AVP_FRAGMENT_SHADER_HALO_ADD,
+	AVP_FRAGMENT_SHADER_RESOLVE_VOODOO, /* opcional: se nao compilar, cai no RESOLVE */
 	AVP_FRAGMENT_SHADER_MAX
 };
 
@@ -506,7 +558,8 @@ static const char* AvpFragmentShaderSources[AVP_FRAGMENT_SHADER_MAX] = {
 	AVP_FRAGMENT_SHADER_SOURCE_RESOLVE,
 	AVP_FRAGMENT_SHADER_SOURCE_HALO_DOWN,
 	AVP_FRAGMENT_SHADER_SOURCE_HALO_BLUR,
-	AVP_FRAGMENT_SHADER_SOURCE_HALO_ADD
+	AVP_FRAGMENT_SHADER_SOURCE_HALO_ADD,
+	AVP_FRAGMENT_SHADER_SOURCE_RESOLVE_VOODOO
 };
 
 struct AvpShaderProgramSource {
@@ -587,6 +640,11 @@ static const struct AvpShaderProgramSource AvpShaderProgramSources[AVP_SHADER_PR
 	{
 		AVP_VERTEX_SHADER_NO_COLOR,
 		AVP_FRAGMENT_SHADER_HALO_ADD
+	},
+	// AVP_SHADER_PROGRAM_RESOLVE_VOODOO
+	{
+		AVP_VERTEX_SHADER_NO_COLOR,
+		AVP_FRAGMENT_SHADER_RESOLVE_VOODOO
 	}
 };
 
@@ -610,6 +668,8 @@ static const unsigned int AvpShaderProgramAttributes[AVP_SHADER_PROGRAM_MAX+1] =
 	// AVP_SHADER_PROGRAM_HALO_BLUR
 	(1 << OPENGL_VERTEX_ATTRIB_INDEX) | (1 << OPENGL_TEXCOORD_ATTRIB_INDEX) | (0 << OPENGL_COLOR0_ATTRIB_INDEX) | (0 << OPENGL_COLOR1_ATTRIB_INDEX),
 	// AVP_SHADER_PROGRAM_HALO_ADD
+	(1 << OPENGL_VERTEX_ATTRIB_INDEX) | (1 << OPENGL_TEXCOORD_ATTRIB_INDEX) | (0 << OPENGL_COLOR0_ATTRIB_INDEX) | (0 << OPENGL_COLOR1_ATTRIB_INDEX),
+	// AVP_SHADER_PROGRAM_RESOLVE_VOODOO
 	(1 << OPENGL_VERTEX_ATTRIB_INDEX) | (1 << OPENGL_TEXCOORD_ATTRIB_INDEX) | (0 << OPENGL_COLOR0_ATTRIB_INDEX) | (0 << OPENGL_COLOR1_ATTRIB_INDEX),
 	// AVP_SHADER_PROGRAM_MAX
 	0
@@ -838,6 +898,13 @@ static int InitOpenGLPrograms(void) {
 		status = CompileShader(fragmentShader, AvpFragmentShaderSources[i]);
 
 		if (status == GL_FALSE) {
+			if (i == AVP_FRAGMENT_SHADER_RESOLVE_VOODOO) {
+				/* [Claude 17/12/2026] opcional: sem ele a saida usa o RESOLVE normal */
+				avp_diag("video: shader da saida Voodoo (16 bits) nao compilou, usando a reducao normal");
+				pglDeleteShader(fragmentShader);
+				AvpFragmentShaders[i].shaderObj = 0;
+				continue;
+			}
 			fprintf(stderr, "fragment shader compilation failed\n");
 			return GL_FALSE;
 		}
@@ -852,6 +919,23 @@ static int InitOpenGLPrograms(void) {
 
 		vertexShader = AvpVertexShaders[AvpShaderProgramSources[i].VertexShader].shaderObj;
 		fragmentShader = AvpFragmentShaders[AvpShaderProgramSources[i].FragmentShader].shaderObj;
+
+		if (i == AVP_SHADER_PROGRAM_RESOLVE_VOODOO) {
+			/* [Claude 17/12/2026] opcional (ver acima): programObj = 0 desliga a saida 16 bits */
+			memset(&AvpShaderPrograms[i], 0, sizeof(AvpShaderPrograms[i]));
+			AvpShaderPrograms[i].uTexture = AvpShaderPrograms[i].uFog = -1;
+			AvpShaderPrograms[i].uTexel = AvpShaderPrograms[i].uParams = -1;
+			if (fragmentShader == 0 || CreateProgram2(&program, vertexShader, fragmentShader) == GL_FALSE) {
+				avp_diag("video: programa da saida Voodoo (16 bits) indisponivel");
+				continue;
+			}
+			AvpShaderPrograms[i].programObj = program;
+			AvpShaderPrograms[i].uTexture = pglGetUniformLocation(program, "uTexture");
+			AvpShaderPrograms[i].fogSet = -1.0f;
+			AvpShaderPrograms[i].uTexel = pglGetUniformLocation(program, "uTexel");
+			AvpShaderPrograms[i].uParams = pglGetUniformLocation(program, "uParams");
+			continue;
+		}
 
 		status = CreateProgram2(&program, vertexShader, fragmentShader);
 		if (status == GL_FALSE) {
@@ -2356,6 +2440,33 @@ void DrawFullscreenTexture(int texureObject)
 	DrawFullscreenTexture_Resolve(texureObject, 0, 0);
 }
 
+/* [Claude 17/12/2026] Saida 16 bits do Voodoo 3 3000 Mode (AVP_FRAGMENT_SHADER_SOURCE_RESOLVE_VOODOO).
+ * sdmc:/switch/avp/voodoo.txt: "16bits filtro_vertical", padrao "1 0.12"; 0 no primeiro desliga o
+ * pontilhado de 16 bits, 0 no segundo desliga o filtro vertical (maximo 0.25). */
+static int ResolveVoodooOutput = 0;
+static float VoodooOutput16Bit = -1.0f, VoodooOutputVFilter = 0.12f;
+
+void DrawFullscreenTexture_Voodoo(int texureObject, int texWidth, int texHeight)
+{
+	if (VoodooOutput16Bit < 0.0f) {
+		FILE *f = fopen("sdmc:/switch/avp/voodoo.txt", "r");
+		float a, b;
+		VoodooOutput16Bit = 1.0f;
+		if (f) {
+			int n = fscanf(f, "%f %f", &a, &b);
+			if (n >= 1) VoodooOutput16Bit = (a > 0.0f) ? 1.0f : 0.0f;
+			if (n >= 2 && b >= 0.0f && b <= 0.25f) VoodooOutputVFilter = b;
+			fclose(f);
+		}
+		avp_diag("video: saida Voodoo, 16 bits %s, filtro vertical %.2f, shader %s",
+		         VoodooOutput16Bit > 0.0f ? "ligado" : "desligado", VoodooOutputVFilter,
+		         AvpShaderPrograms[AVP_SHADER_PROGRAM_RESOLVE_VOODOO].programObj ? "ok" : "indisponivel");
+	}
+	ResolveVoodooOutput = 1;
+	DrawFullscreenTexture_Resolve(texureObject, texWidth, texHeight);
+	ResolveVoodooOutput = 0;
+}
+
 /* [Claude 17/12/2026] Com texWidth/texHeight > 0 usa o filtro de reducao Voodoo
  * (AVP_FRAGMENT_SHADER_SOURCE_RESOLVE); com 0 copia direto (menus, telas 2D). */
 void DrawFullscreenTexture_Resolve(int texureObject, int texWidth, int texHeight)
@@ -2365,7 +2476,15 @@ void DrawFullscreenTexture_Resolve(int texureObject, int texWidth, int texHeight
 	// using a custom texture, so flush now
 	FlushTriangleBuffers(0);
 	CheckTriangleBuffer(4, 0, NULL, TRANSLUCENCY_OFF, -1);
-	if (texWidth > 0 && texHeight > 0 && pglUniform2f
+	if (ResolveVoodooOutput && texWidth > 0 && texHeight > 0 && pglUniform2f
+	    && AvpShaderPrograms[AVP_SHADER_PROGRAM_RESOLVE_VOODOO].programObj != 0
+	    && AvpShaderPrograms[AVP_SHADER_PROGRAM_RESOLVE_VOODOO].uTexel >= 0) {
+		struct AvpShaderProgram *p = &AvpShaderPrograms[AVP_SHADER_PROGRAM_RESOLVE_VOODOO];
+		SelectProgram(AVP_SHADER_PROGRAM_RESOLVE_VOODOO);
+		pglUniform2f(p->uTexel, 1.0f / (float)texWidth, 1.0f / (float)texHeight);
+		if (p->uParams >= 0)
+			pglUniform2f(p->uParams, VoodooOutput16Bit, VoodooOutputVFilter);
+	} else if (texWidth > 0 && texHeight > 0 && pglUniform2f
 	    && AvpShaderPrograms[AVP_SHADER_PROGRAM_RESOLVE].uTexel >= 0) {
 		SelectProgram(AVP_SHADER_PROGRAM_RESOLVE);
 		pglUniform2f(AvpShaderPrograms[AVP_SHADER_PROGRAM_RESOLVE].uTexel,
@@ -2430,14 +2549,17 @@ void DrawFullscreenTexture_Resolve(int texureObject, int texWidth, int texHeight
 /* [Claude 17/12/2026] ---- Halo das luzes do Voodoo 3 3000 Mode ----
  * Chamado no fim de cada quadro do cenario (AvpShowViews), antes do HUD: o halo vai para a propria
  * imagem do cenario, entao HUD, menus e telas de estatisticas desenhados depois ficam nitidos.
- * Imagens do halo: 1/4 da imagem interna (HaloTex[0]) e 1/16 (HaloTex[1] e [2], blur em pingue-pongue).
- * Ajuste sem recompilar: sdmc:/switch/avp/halo.txt com "intensidade limiar" (padrao "0.85 0.62");
+ * Segue o documento do port do Wii (item 3: copia da tela para uma textura reduzida de 160x120 com
+ * filtro linear e soma aditiva): HaloTex[0] = 1/4 da imagem interna so com o brilhante; [1]/[2] =
+ * 1/16 (halo medio, blur em pingue-pongue); [3]/[4] = 1/32, a "copia de 160x120" (120x68 no 16:9),
+ * desfocada e esticada com filtro linear por cima da imagem: o halo largo e macio das Voodoo.
+ * Ajuste sem recompilar: sdmc:/switch/avp/halo.txt com "intensidade limiar" (padrao "1.30 0.50");
  * intensidade 0 desliga o halo. */
 static GLuint HaloFbo = 0;
-static GLuint HaloTex[3];
+static GLuint HaloTex[5];
 static int HaloSrcW = 0, HaloSrcH = 0;
-static int HaloW4, HaloH4, HaloW16, HaloH16;
-static float HaloIntensity = -1.0f, HaloThreshold = 0.62f;
+static int HaloW4, HaloH4, HaloW16, HaloH16, HaloW32, HaloH32;
+static float HaloIntensity = -1.0f, HaloThreshold = 0.50f;
 
 static GLuint HaloCreateTexture(int w, int h)
 {
@@ -2490,7 +2612,7 @@ void D3D_VoodooHalo(unsigned int mainFbo, unsigned int mainTex, int w, int h)
 	if (HaloIntensity < 0.0f) {
 		FILE *f = fopen("sdmc:/switch/avp/halo.txt", "r");
 		float a, b;
-		HaloIntensity = 0.85f;
+		HaloIntensity = 1.30f;
 		if (f) {
 			int n = fscanf(f, "%f %f", &a, &b);
 			if (n >= 1 && a >= 0.0f && a <= 3.0f) HaloIntensity = a;
@@ -2509,14 +2631,20 @@ void D3D_VoodooHalo(unsigned int mainFbo, unsigned int mainTex, int w, int h)
 		if (HaloFbo == 0)
 			pglGenFramebuffers(1, &HaloFbo);
 		else
-			pglDeleteTextures(3, HaloTex);
+			pglDeleteTextures(5, HaloTex);
 		HaloW4 = w / 4;   HaloH4 = h / 4;
 		HaloW16 = w / 16; HaloH16 = h / 16;
+		HaloW32 = HaloW16 / 2; HaloH32 = HaloH16 / 2;
+		if (HaloW32 < 1) HaloW32 = 1;
+		if (HaloH32 < 1) HaloH32 = 1;
 		HaloTex[0] = HaloCreateTexture(HaloW4, HaloH4);
 		HaloTex[1] = HaloCreateTexture(HaloW16, HaloH16);
 		HaloTex[2] = HaloCreateTexture(HaloW16, HaloH16);
+		HaloTex[3] = HaloCreateTexture(HaloW32, HaloH32);
+		HaloTex[4] = HaloCreateTexture(HaloW32, HaloH32);
 		HaloSrcW = w; HaloSrcH = h;
-		avp_diag("video: halo Voodoo %dx%d -> %dx%d -> %dx%d", w, h, HaloW4, HaloH4, HaloW16, HaloH16);
+		avp_diag("video: halo Voodoo %dx%d -> %dx%d -> %dx%d -> %dx%d", w, h, HaloW4, HaloH4,
+		         HaloW16, HaloH16, HaloW32, HaloH32);
 	}
 
 	pglDisable(GL_DEPTH_TEST);
@@ -2535,19 +2663,29 @@ void D3D_VoodooHalo(unsigned int mainFbo, unsigned int mainTex, int w, int h)
 	pglViewport(0, 0, HaloW16, HaloH16);
 	HaloPass(AVP_SHADER_PROGRAM_HALO_DOWN, HaloTex[0], 1.0f / HaloW4, 1.0f / HaloH4, 0.0f, 0.0f);
 
-	/* 3) desfoque horizontal e vertical, duas vezes (halo largo e macio) */
+	/* 3) halo medio: desfoque horizontal e vertical em 1/16 */
+	pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, HaloTex[2], 0);
+	HaloPass(AVP_SHADER_PROGRAM_HALO_BLUR, HaloTex[1], 1.0f / HaloW16, 0.0f, 0.0f, 0.0f);
+	pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, HaloTex[1], 0);
+	HaloPass(AVP_SHADER_PROGRAM_HALO_BLUR, HaloTex[2], 0.0f, 1.0f / HaloH16, 0.0f, 0.0f);
+
+	/* 4) halo largo: copia de 1/32 ("160x120" do documento), desfocada duas vezes */
+	pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, HaloTex[3], 0);
+	pglViewport(0, 0, HaloW32, HaloH32);
+	HaloPass(AVP_SHADER_PROGRAM_HALO_DOWN, HaloTex[1], 0.5f / HaloW16, 0.5f / HaloH16, 0.0f, 0.0f);
 	for (i = 0; i < 2; i++) {
-		pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, HaloTex[2], 0);
-		HaloPass(AVP_SHADER_PROGRAM_HALO_BLUR, HaloTex[1], 1.0f / HaloW16, 0.0f, 0.0f, 0.0f);
-		pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, HaloTex[1], 0);
-		HaloPass(AVP_SHADER_PROGRAM_HALO_BLUR, HaloTex[2], 0.0f, 1.0f / HaloH16, 0.0f, 0.0f);
+		pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, HaloTex[4], 0);
+		HaloPass(AVP_SHADER_PROGRAM_HALO_BLUR, HaloTex[3], 1.0f / HaloW32, 0.0f, 0.0f, 0.0f);
+		pglFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, HaloTex[3], 0);
+		HaloPass(AVP_SHADER_PROGRAM_HALO_BLUR, HaloTex[4], 0.0f, 1.0f / HaloH32, 0.0f, 0.0f);
 	}
 
-	/* 4) soma o halo na imagem do cenario */
+	/* 5) soma os dois halos na imagem do cenario (esticados com filtro linear) */
 	pglBindFramebuffer(GL_FRAMEBUFFER, mainFbo);
 	pglViewport(0, 0, w, h);
 	pglBlendFunc(GL_ONE, GL_ONE);
-	HaloPass(AVP_SHADER_PROGRAM_HALO_ADD, HaloTex[1], 0.0f, 0.0f, HaloIntensity, 0.0f);
+	HaloPass(AVP_SHADER_PROGRAM_HALO_ADD, HaloTex[1], 0.0f, 0.0f, HaloIntensity * 0.45f, 0.0f);
+	HaloPass(AVP_SHADER_PROGRAM_HALO_ADD, HaloTex[3], 0.0f, 0.0f, HaloIntensity, 0.0f);
 
 	/* devolve o estado que o resto do desenho espera (e o que os caches do opengl.c dizem) */
 	pglEnable(GL_DEPTH_TEST);

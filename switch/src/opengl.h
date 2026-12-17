@@ -25,12 +25,14 @@ enum AVP_SHADER_PROGRAM {
 	AVP_SHADER_PROGRAM_HALO_DOWN, /* [Claude 17/12/2026] halo das luzes (Voodoo 3 3000 Mode) */
 	AVP_SHADER_PROGRAM_HALO_BLUR,
 	AVP_SHADER_PROGRAM_HALO_ADD,
+	AVP_SHADER_PROGRAM_RESOLVE_VOODOO, /* [Claude 17/12/2026] saida 16 bits + filtro (Voodoo 3 3000 Mode) */
 	AVP_SHADER_PROGRAM_MAX
 };
 
 void SelectProgram(enum AVP_SHADER_PROGRAM program);
 void DrawFullscreenTexture(int texureObject);
 void DrawFullscreenTexture_Resolve(int texureObject, int texWidth, int texHeight);
+void DrawFullscreenTexture_Voodoo(int texureObject, int texWidth, int texHeight);
 
 void InitOpenGL(int firsttime);
 void ThisFramesRenderingHasBegun();
