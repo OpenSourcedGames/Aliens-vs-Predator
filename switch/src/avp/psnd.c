@@ -19,6 +19,7 @@
 #include "showcmds.h"
 #include "avp_userprofile.h"
 #include "cdplayer.h"
+#include "diag.h" /* [Claude 16/12/2026] log de diagnostico no SD */
 
 /* Patrick 5/6/97 -------------------------------------------------------------
   Internal globals
@@ -355,7 +356,18 @@ void Sound_Play(SOUNDINDEX soundNumber, char *format, ...)
 
 	/* check soundIndex for bounds, whether it has been loaded, and number of instances */
 	if((soundNumber<0)||(soundNumber>=SID_MAXIMUM)) return;
-	if(!(GameSounds[soundNumber].loaded)) return;
+	if(!(GameSounds[soundNumber].loaded))
+	{
+		/* [Claude 16/12/2026] som pedido sem estar carregado: antes saia em silencio */
+		static unsigned char reported[SID_MAXIMUM];
+		static int count = 0;
+		if (!reported[soundNumber] && count < 60) {
+			reported[soundNumber] = 1;
+			count++;
+			avp_diag("som: Sound_Play(sid=%d) ignorado: som nao carregado", soundNumber);
+		}
+		return;
+	}
 	if(!(GameSounds[soundNumber].activeInstances<SOUND_MAXINSTANCES)) return;
 
 	db_logf5(("About to play sound %i", soundNumber));

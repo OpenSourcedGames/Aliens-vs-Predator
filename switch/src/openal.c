@@ -626,7 +626,9 @@ int PlatPlaySound(int activeIndex)
 		/* [Claude 16/12/2026] diagnostico: os 12 primeiros sons tocados */
 		{
 			static int diagPlays = 0;
-			if (diagPlays < 12) {
+			static unsigned char diagSeen[SID_MAXIMUM];
+			if (!diagSeen[si] && diagPlays < 250) {
+				diagSeen[si] = 1;
 				ALint state = 0;
 				ALenum err = alGetError();
 				alGetSourcei(ActiveSounds[activeIndex].ds3DBufferP, AL_SOURCE_STATE, &state);

@@ -51,6 +51,8 @@ static BOOL binkInitialized = FALSE;
 struct binkMovie
 {
 	AVFormatContext   *avContext;
+	AVIOContext       *avio;   /* leitura propria: o FFmpeg tomava "sdmc:" por protocolo de rede */
+	FILE              *file;
 	AVPacket          *packet;
 	BOOL               looping;
 	BOOL               eof;
@@ -136,8 +138,37 @@ static void BinkReleaseMovie(struct binkMovie *m)
 		av_packet_free(&m->packet);
 	if (m->avContext)
 		avformat_close_input(&m->avContext);
+	if (m->avio) {
+		av_freep(&m->avio->buffer);
+		avio_context_free(&m->avio);
+	}
+	if (m->file)
+		fclose(m->file);
 
 	BinkInitMovieStruct(m);
+}
+
+/* [Claude 16/12/2026] E/S do FFmpeg por FILE*: o caminho "sdmc:/..." era lido como URL e o
+ * avformat_open_input falhava com AVERROR_PROTOCOL_NOT_FOUND em todos os videos e musicas. */
+static int AvioRead(void *opaque, uint8_t *buf, int size)
+{
+	size_t n = fread(buf, 1, (size_t)size, (FILE *)opaque);
+	return n > 0 ? (int)n : AVERROR_EOF;
+}
+
+static int64_t AvioSeek(void *opaque, int64_t offset, int whence)
+{
+	FILE *f = (FILE *)opaque;
+	if (whence & AVSEEK_SIZE) {
+		long cur = ftell(f);
+		fseek(f, 0, SEEK_END);
+		long size = ftell(f);
+		fseek(f, cur, SEEK_SET);
+		return size;
+	}
+	if (fseek(f, (long)offset, whence & ~AVSEEK_FORCE) != 0)
+		return -1;
+	return ftell(f);
 }
 
 static AVCodecContext *OpenDecoder(AVStream *st)
@@ -327,11 +358,31 @@ static int BinkStartMovie(struct binkMovie *m, const char *aFilename, BOOL aLoop
 	}
 
 	char *path = GetGameFilePath(aFilename);
+	m->file = fopen(path, "rb");
+	if (m->file == NULL) {
+		avp_diag("bink: arquivo nao existe: %s", path);
+		free(path);
+		BinkReleaseMovie(m);
+		return 0;
+	}
+	unsigned char *ioBuf = av_malloc(64 * 1024);
+	m->avio = ioBuf ? avio_alloc_context(ioBuf, 64 * 1024, 0, m->file, AvioRead, NULL, AvioSeek) : NULL;
+	m->avContext = avformat_alloc_context();
+	if (m->avio == NULL || m->avContext == NULL) {
+		if (m->avio == NULL && ioBuf)
+			av_free(ioBuf);
+		free(path);
+		BinkReleaseMovie(m);
+		return 0;
+	}
+	m->avContext->pb = m->avio;
 	int opened = avformat_open_input(&m->avContext, path, NULL, NULL);
 	if (opened < 0) {
-		avp_diag("bink: nao abriu %s (erro %d)", path, opened);
+		char err[128];
+		av_strerror(opened, err, sizeof(err));
+		avp_diag("bink: nao abriu %s (%s)", path, err);
 		free(path);
-		BinkInitMovieStruct(m);
+		BinkReleaseMovie(m); /* avformat_open_input ja liberou o contexto; avio e arquivo saem aqui */
 		return 0;
 	}
 

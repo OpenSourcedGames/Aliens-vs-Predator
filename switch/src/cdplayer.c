@@ -205,15 +205,23 @@ static void PlayTrack(int track, int loop)
 {
 	char file[256];
 
+	static int failures = 0;
+
 	CDDA_Stop();
 	if (!CDDAOn || track <= 0)
 		return;
-	if (!FindTrackFile(track, file, sizeof(file)))
-		return;
-	if (StartMusicBink(file, loop ? TRUE : FALSE)) {
+	if (FindTrackFile(track, file, sizeof(file)) && StartMusicBink(file, loop ? TRUE : FALSE)) {
 		CDDAPlaying = 1;
 		CDDATrackNow = track;
+		failures = 0;
 		avp_diag("musica: tocando faixa %d (%s)%s", track, file, loop ? " em repeticao" : "");
+		return;
+	}
+	/* O jogo pede outra faixa a cada quadro enquanto nada toca: depois de 10 falhas seguidas
+	 * desliga a musica em vez de tentar abrir arquivos sem parar. */
+	if (++failures >= 10) {
+		avp_diag("musica: 10 faixas seguidas falharam, musica desligada nesta sessao");
+		CDDAOn = 0;
 	}
 }
 

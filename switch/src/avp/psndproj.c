@@ -848,7 +848,22 @@ void PlayCudgelSound(void) {
 char * SecondSoundDir = 0;
 static const char * FirstSoundDir = "SOUND\\";
 
+static int FindAndLoadWavFileInternal(int soundNum,char* wavFileName);
+
+/* [Claude 16/12/2026] registra no log os sons de fase que nao carregaram (antes falhavam mudos) */
 int FindAndLoadWavFile(int soundNum,char* wavFileName)
+{
+	extern void avp_diag(const char *fmt, ...);
+	static int failures = 0;
+	int ok = FindAndLoadWavFileInternal(soundNum, wavFileName);
+	if (!ok && failures < 80) {
+		failures++;
+		avp_diag("som: falhou ao carregar %s (slot %d)", wavFileName, soundNum);
+	}
+	return ok;
+}
+
+static int FindAndLoadWavFileInternal(int soundNum,char* wavFileName)
 {
 	static char sound_name[200];
 	sprintf (sound_name, "%s%s", FirstSoundDir,wavFileName);
