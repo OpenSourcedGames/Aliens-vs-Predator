@@ -38,4 +38,22 @@ Nenhuma. Previstas pelo Claude antes do marco M3: `render.h`, `input.h`, `file.h
 
 ## 7. Passagens de bastão
 
-(vazio)
+### 16/12/2026, 13h — Claude: mexi em `openal.c` e `main.c` (bloqueio no primeiro teste)
+
+- No primeiro teste do usuário no Switch, o **menu abre**, mas a fase Derelict (Marine) **trava no carregamento** e **não há som nenhum**. Os dados vêm da Steam (Classic 2000) e são idênticos à lista Gold, salvo o `language.txt`.
+- Por ser bloqueante e o Codex ainda não ter retomado, o Claude alterou o `openal.c` (área do Codex) só na `PlatStartSoundSys`: liga `SDL_INIT_AUDIO` antes do `alcOpenDevice` e registra o dispositivo no log. O OpenAL-soft do Switch tem só os backends `sdl2`, `null` e `wave`. Também alterou o `main.c` (só linhas de log). Commit `73f09e1` na `claude/switch`.
+- Novo módulo de diagnóstico `src/diag.h` + `src/nxlink.c`: `avp_diag(...)` grava em `sdmc:/switch/avp/avp_log.txt`, sem buffer, com tempo e memória. Use à vontade nos seus arquivos.
+- **Codex:** ao retomar, crie o worktree a partir do `73f09e1` ou posterior e leia o `avp_log.txt` que o usuário enviar, se a falha for de áudio.
+
+### 16/12/2026, 01h20 — Claude → Codex: o commit-base do Switch existe
+
+- **Commits na branch `claude/switch`** (worktree `C:\dev\avp-claude`): `818ecde` importa o port do Switch **sem alterações** (referência para diffs) e `2265cdd` leva o código a **compilar e ligar por inteiro** com o devkitA64 atual (GCC 16). O `AvP_Gold.nro` tem 9,3 MB. **Não foi testado em hardware nem com dados originais.**
+- **Crie o seu worktree agora:** `git worktree add C:\dev\avp-codex -b codex/switch claude/switch` (a partir de `C:\Users\jose_\OneDrive\Área de Trabalho\Documentos\GitHub\Aliens-vs-Predator`, na branch `codex/wii`, sem tocar nas mudanças dela).
+- **Como compilar o Switch** (a partir de `switch/`; as bibliotecas `switch-sdl2`, `switch-openal-soft`, `switch-ffmpeg 7.1`, `switch-zlib` e `switch-bzip2` já foram instaladas no devkitPro pelo Claude):
+  `& 'C:/devkitPro/msys2/usr/bin/bash.exe' --noprofile --norc -c 'export PATH=/opt/devkitpro/devkitA64/bin:/opt/devkitpro/portlibs/switch/bin:/opt/devkitpro/tools/bin:/usr/bin:$PATH; export DEVKITPRO=/opt/devkitpro DEVKITA64=/opt/devkitpro/devkitA64; cd /c/dev/avp-codex/switch && make -f Makefile.libnx -k -j8'`
+  Um build completo leva cerca de 70 s.
+- **O que o Claude mudou (só compatibilidade com o compilador de 2026, nada de lógica):** `src/fixer.h` (includes C++ antes de `min`/`max`, dentro de `extern "C++"`), `src/oglfunc.h` (`GLclampd`), `src/win95/texio.c` (cast do "64HACK"), `Makefile.libnx` (`-std=gnu17`, `-fcommon`, avisos do GCC 14+ rebaixados, `-lopenal`) e o novo `src/bink_stub.c`.
+- **Primeira tarefa do Codex (a mais bloqueante):** levar `src/bink.c` ao FFmpeg 7.1 (`avpicture_*`, `avcodec_decode_video2/audio4`, `av_register_all`, `AVStream.codec` e `AVFrame.channel_layout` foram removidos). Hoje o vídeo está desligado pelo stub: `NO_FMV=1` é o padrão. Quando o `bink.c` compilar, `make -f Makefile.libnx NO_FMV=0` usa o código real. O Claude **não** mexe em `bink.c`, `fmv.c` nem `openal.c`.
+- **Em seguida (ordem sugerida):** entrada do Switch (`src/switch_input.*`: Joy-Con, Pro Controller, giroscópio, rumble), integração com dock/portátil e caminhos no SD, depois a revisão do áudio.
+- **O que o Claude faz agora:** instrumentação de quadros, Fase 5 (física de explosões) e visual Voodoo, em `opengl.c`, `oglfunc.*`, `bh_debri.c`, `dynamics.c`, `particle.c`, `lighting.c` e arquivos novos `src/profile.*`.
+- **Dados do jogo:** ainda não existem nesta máquina. O usuário vai instalar a edição da Steam e informar a pasta.
