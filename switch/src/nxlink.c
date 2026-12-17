@@ -193,7 +193,7 @@ void setup_nxlink(void)
         g_diag = open_log(NULL);
     }
 
-    avp_diag("AvP Switch - build de diagnostico %s %s", __DATE__, __TIME__);
+    avp_diag("AvP Gold Switch v0.1.0-beta - compilado em %s %s", __DATE__, __TIME__);
     AppletType at = appletGetAppletType();
     avp_diag("tipo de applet: %s", applet_type_name(at));
     avp_diag("heap da libc: %llu MB", (unsigned long long)((fake_heap_end - fake_heap_start) >> 20));

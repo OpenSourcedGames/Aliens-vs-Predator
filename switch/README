@@ -9,6 +9,25 @@ Table of Contents:
 a. Change History
 b. Gold edition MD5s
 
+Part 0.1: v0.1.0-beta (2026, nonoloki2)
+---------------------------------------
+Builds with the current devkitA64 (GCC 16) and portlibs (SDL2, OpenAL Soft, FFmpeg 7.1).
+Changes on top of M4xw's 2019 Switch port, made by nonoloki2 with help from an AI assistant (Claude):
+- Video and music: bink.c rewritten for FFmpeg 7.1 (intro logos, menu background, campaign intros,
+  level music from the Classic 2000 "NN *.bik" tracks, in-level video messages on monitors).
+- Audio: SDL audio initialised before OpenAL; menu intro music (introsound.smk) restored.
+- 64-bit fixes: RIF chunk fields read as 8 bytes (silent lever/lift sounds, light data), FMV handle
+  truncation, and a menu video copy that corrupted memory at the end of a level.
+- Controls: buttons read through libnx (Joy-Con, Pro Controller, others via Atmosphere), default
+  bindings for all species, A/B in menus, "Exit" returns to the Homebrew Menu.
+- Native resolution (720p handheld / 1080p docked), supersampling 1.5x (supersample.txt, 1 to 2).
+- Performance: build for Cortex-A57 with LTO, gib cap and sleep state, merged explosion lights,
+  CPU boost while loading, mipmaps, per-pixel fog (sem_neblina disables it).
+- Gameplay tweaks: Alien pounce range halved and slower; Marine campaign starts with Pulse Rifle and
+  twin pistols (full + 6 magazines) and flamethrower (full + 4).
+- Refuses to run in applet (Album) mode, which lacks memory, and explains how to launch it.
+- Diagnostic log at sdmc:/switch/avp/avp_log.txt.
+
 Part 0: About this version
 --------------------------
 This code is based on the last release from icculus (available here: https://icculus.org/avp/files/avp-20170505-a1.tar.gz).
@@ -50,6 +69,7 @@ Tim Beckmann, various code cleanup fixes
 Chuck Mason, initial OpenAL implementation
 
 M4xw, Switch port
+nonoloki2, Switch v0.1.0-beta (2026): see Part 0.1
 
 For everything else, there's http://community.ioquake.org/c/avp
 
