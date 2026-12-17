@@ -903,8 +903,29 @@ static int SetOGLVideoMode(int Width, int Height)
 		pglGetIntegerv(GL_MAX_VIEWPORT_DIMS, &maxViewportDims);
 		printf("DEBUG:%d,%d,%d\n", maxRenderbufferSize, maxTextureSize, maxViewportDims);
 
+#if defined(__SWITCH__)
+		{
+			/* [Claude 17/12/2026] O port desenhava cada quadro em 2x2 vezes a resolucao da tela
+			 * (supersampling): 2560x1440 em 720p e 3840x2160 em 1080p. Era o maior custo de GPU
+			 * medido (o "flip" levava 12 a 19 ms) e a causa da queda em Full HD. Padrao agora: 1,5x
+			 * (1920x1080 internos em 720p), ainda suavizado. Ajustavel em
+			 * sdmc:/switch/avp/supersample.txt com 2, 1.5, 1.25 ou 1. */
+			float ss = 1.5f;
+			FILE *ssf = fopen("sdmc:/switch/avp/supersample.txt", "r");
+			if (ssf) {
+				float v;
+				if (fscanf(ssf, "%f", &v) == 1 && v >= 1.0f && v <= 2.0f) ss = v;
+				fclose(ssf);
+			}
+			FramebufferTextureWidth = ((int)(Width * ss)) & ~1;
+			FramebufferTextureHeight = ((int)(Height * ss)) & ~1;
+			avp_diag("video: tela %dx%d, desenho interno %dx%d (supersampling %.2fx)",
+			         Width, Height, FramebufferTextureWidth, FramebufferTextureHeight, ss);
+		}
+#else
 		FramebufferTextureWidth = Width * 2;
 		FramebufferTextureHeight = Height * 2;
+#endif
 		printf("DEBUG2:%d,%d\n", FramebufferTextureWidth, FramebufferTextureHeight);
 
 		maxRenderSize = maxRenderbufferSize;
@@ -1449,7 +1470,7 @@ void CheckForWindowsMessages()
 			int inMenus = (main_loop_state != 5 || InGameMenusAreRunning());
 			unsigned pressed = swButtons & ~prevButtons;
 
-			for (x = 0; x < 16 && diagButtons < 60; x++) {
+			for (x = 0; x < 16 && diagButtons < 60 && avp_diag_verbose(); x++) {
 				if (pressed & (1u << x)) {
 					avp_diag("controle: %s (KEY_JOYSTICK_BUTTON_%d) %s", swNames[x], x + 1, inMenus ? "no menu" : "no jogo");
 					diagButtons++;
@@ -2010,6 +2031,7 @@ static int MainGame_Init(void) {
 	avp_diag("fase: Game_Has_Loaded");
 	Game_Has_Loaded();
 	avp_diag("fase: carregamento concluido, entrando no laco do jogo");
+	avp_diag_set_quiet(1); /* [Claude 17/12/2026] log leve durante a jogatina */
 
 	ResetFrameCounter();
 	
@@ -2165,6 +2187,7 @@ static int MainGame_Deinit(void) {
 	/* [Claude 16/12/2026] Fim de fase: cada avp_diag percorre o heap (mallinfo), entao a ultima
 	 * linha gravada antes de um crash aponta a etapa que corrompeu a memoria. */
 	AvP.LevelCompleted = thisLevelHasBeenCompleted;
+	avp_diag_set_quiet(0); /* log detalhado (e a prova de crash) na saida da fase */
 	avp_diag("saida: MainGame_Deinit (fase concluida=%d)", thisLevelHasBeenCompleted);
 
 	FixCheatModesInUserProfile(UserProfilePtr);

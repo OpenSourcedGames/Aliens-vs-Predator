@@ -13,6 +13,11 @@ extern "C" {
 
 void avp_diag(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
+/* Modo silencioso durante a jogatina: sem varrer o heap, gravacao em blocos. */
+void avp_diag_set_quiet(int quiet);
+/* 0 no modo silencioso: use para pular registros frequentes (sons, botoes). */
+int avp_diag_verbose(void);
+
 /* 1 se o Switch esta no dock (TV), 0 no modo portatil. */
 int avp_switch_docked(void);
 

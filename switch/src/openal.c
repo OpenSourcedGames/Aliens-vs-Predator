@@ -627,7 +627,7 @@ int PlatPlaySound(int activeIndex)
 		{
 			static int diagPlays = 0;
 			static unsigned char diagSeen[SID_MAXIMUM];
-			if (!diagSeen[si] && diagPlays < 250) {
+			if (!diagSeen[si] && diagPlays < 250 && avp_diag_verbose()) {
 				diagSeen[si] = 1;
 				ALint state = 0;
 				ALenum err = alGetError();

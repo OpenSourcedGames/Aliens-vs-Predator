@@ -30,6 +30,24 @@ static const char *applet_type_name(AppletType t)
     }
 }
 
+/* [Claude 17/12/2026] Modo silencioso durante a jogatina. No teste de 17/12 o proprio log causava
+ * engasgos de 100 a 250 ms: cada linha percorria o heap inteiro (mallinfo) e gravava no SD sem
+ * buffer. Em silencio: sem mallinfo, gravacao em blocos (so as linhas "perf:" forcam a gravacao) e
+ * os registros de sons e botoes sao suprimidos (avp_diag_verbose). */
+static int g_quiet = 0;
+
+void avp_diag_set_quiet(int quiet)
+{
+    g_quiet = quiet;
+    if (g_diag)
+        fflush(g_diag);
+}
+
+int avp_diag_verbose(void)
+{
+    return !g_quiet;
+}
+
 void avp_diag(const char *fmt, ...)
 {
     if (g_diag == NULL)
@@ -40,18 +58,23 @@ void avp_diag(const char *fmt, ...)
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
     svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
 
-    struct mallinfo mi = mallinfo();
-    unsigned long long heapSize = (unsigned long long)(fake_heap_end - fake_heap_start);
-
-    fprintf(g_diag, "[%7llu ms | heap %4llu/%4llu MB | proc %4llu/%4llu MB] ", (unsigned long long)ms,
-            (unsigned long long)(mi.uordblks >> 20), heapSize >> 20,
-            (unsigned long long)(used >> 20), (unsigned long long)(total >> 20));
+    if (g_quiet) {
+        fprintf(g_diag, "[%7llu ms | proc %4llu/%4llu MB] ", (unsigned long long)ms,
+                (unsigned long long)(used >> 20), (unsigned long long)(total >> 20));
+    } else {
+        struct mallinfo mi = mallinfo();
+        unsigned long long heapSize = (unsigned long long)(fake_heap_end - fake_heap_start);
+        fprintf(g_diag, "[%7llu ms | heap %4llu/%4llu MB | proc %4llu/%4llu MB] ", (unsigned long long)ms,
+                (unsigned long long)(mi.uordblks >> 20), heapSize >> 20,
+                (unsigned long long)(used >> 20), (unsigned long long)(total >> 20));
+    }
     va_list ap;
     va_start(ap, fmt);
     vfprintf(g_diag, fmt, ap);
     va_end(ap);
     fputc('\n', g_diag);
-    fflush(g_diag);
+    if (!g_quiet || fmt[0] == 'p')
+        fflush(g_diag);
 }
 
 int avp_switch_docked(void)
@@ -112,7 +135,8 @@ static FILE *open_log(FILE *reuse)
     for (unsigned i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
         FILE *f = reuse ? freopen(paths[i], "w", reuse) : fopen(paths[i], "w");
         if (f != NULL) {
-            setvbuf(f, NULL, _IONBF, 0);
+            /* buffer de 64 KB; fora do modo silencioso cada linha ainda e gravada na hora */
+            setvbuf(f, NULL, _IOFBF, 64 * 1024);
             return f;
         }
     }
