@@ -15,6 +15,11 @@
 
 #define UseLocalAssert 1
 #include "ourasert.h"
+#include "cheatmodes.h"
+#include "bink.h"
+#include "diag.h"
+
+extern char *GetGameFilePath(const char *filename);
 
 int VolumeOfNearestVideoScreen;
 int PanningOfNearestVideoScreen;
@@ -192,10 +197,82 @@ void UpdateFMVTexturePalette(FMVTEXTURE *ftPtr)
 	}
 }
 
+/* [Claude 17/12/2026] Volume da tela de video mais proxima, portado de win95/smacker.c do PC.
+ * Devolve de 0 a ONE_FIXED (0 se nenhuma tela estiver a menos de ONE_FIXED de distancia). */
+int GetVolumeOfNearestVideoScreen(void)
+{
+	extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;
+	extern int NumActiveBlocks;
+	extern DISPLAYBLOCK *ActiveBlockList[];
+	extern char LevelName[];
+	int numberOfObjects = NumActiveBlocks;
+	int leastDistanceRecorded = 0x7fffffff;
+
+	VolumeOfNearestVideoScreen = 0;
+	if (!_stricmp(LevelName, "invasion_a"))
+		VolumeOfNearestVideoScreen = ONE_FIXED;
+
+	while (numberOfObjects)
+	{
+		DISPLAYBLOCK *objectPtr = ActiveBlockList[--numberOfObjects];
+		STRATEGYBLOCK *sbPtr = objectPtr->ObStrategyBlock;
+		if (sbPtr && sbPtr->I_SBtype == I_BehaviourVideoScreen)
+		{
+			VECTORCH disp;
+			int dist;
+			disp.vx = objectPtr->ObWorld.vx - Global_VDB_Ptr->VDB_World.vx;
+			disp.vy = objectPtr->ObWorld.vy - Global_VDB_Ptr->VDB_World.vy;
+			disp.vz = objectPtr->ObWorld.vz - Global_VDB_Ptr->VDB_World.vz;
+			dist = Approximate3dMagnitude(&disp);
+			if (dist < leastDistanceRecorded && dist < ONE_FIXED)
+			{
+				leastDistanceRecorded = dist;
+				VolumeOfNearestVideoScreen = ONE_FIXED + 1024 - dist/2;
+				if (VolumeOfNearestVideoScreen > ONE_FIXED) VolumeOfNearestVideoScreen = ONE_FIXED;
+			}
+		}
+	}
+	return VolumeOfNearestVideoScreen;
+}
+
+/* [Claude 17/12/2026] Mensagens em video nos monitores das fases (FMVs/messageNN.smk), como a fala
+ * do comandante no inicio da Derelict. Neste port a funcao estava toda comentada: os monitores so
+ * mostravam estatica e a fala nunca tocava. O video sai pelo bink.c em 128x96 RGB; o audio sai so
+ * pela primeira tela, para a fala nao tocar duplicada. */
 extern void StartTriggerPlotFMV(int number)
 {
-	(void) number;
-	
+	char buffer[40];
+	int i = NumberOfFMVTextures;
+
+	if (CheatMode_Active != CHEATMODE_NONACTIVE) return;
+	if (!MoviesAreActive) return;
+
+	sprintf(buffer, "fmvs/message%d.smk", number);
+	{
+		char *path = GetGameFilePath(buffer);
+		FILE *file = fopen(path, "rb");
+		free(path);
+		if (!file)
+		{
+			avp_diag("fmv: mensagem %d nao encontrada (%s)", number, buffer);
+			return;
+		}
+		fclose(file);
+	}
+
+	while (i--)
+	{
+		if (FMVTexture[i].IsTriggeredPlotFMV)
+		{
+			if (FMVTexture[i].BinkHandle)
+				CloseBinkFMV((FMVHandle)FMVTexture[i].BinkHandle);
+			FMVTexture[i].BinkHandle = (uintptr_t)CreateBinkFMV(buffer);
+			FMVTexture[i].MessageNumber = number;
+		}
+	}
+	avp_diag("fmv: mensagem %d iniciada em %d tela(s)", number, NumberOfFMVTextures);
+	return;
+
 	//int i = NumberOfFMVTextures;
 	//char buffer[25];
 	//
@@ -312,7 +389,52 @@ void UpdateFMVTexture(FMVTEXTURE *ftPtr)
 	unsigned char *dstPtr;
 	
 	int pixels = 128*96;//64*48;//256*192;
-	
+
+	if (ftPtr->PalettedBuf == NULL || ftPtr->RGBBuf == NULL)
+		return;
+
+	/* [Claude 17/12/2026] mensagem em video tocando nesta tela */
+	if (ftPtr->BinkHandle)
+	{
+		int index = (int)(ftPtr - FMVTexture);
+		int hasAudio = 1, i, alive, volume = 0;
+		unsigned char *img;
+
+		for (i = 0; i < index; i++)
+			if (FMVTexture[i].BinkHandle) hasAudio = 0;
+		if (hasAudio)
+			volume = MUL_FIXED(127, GetVolumeOfNearestVideoScreen());
+
+		alive = UpdateBinkFMV((FMVHandle)ftPtr->BinkHandle, volume);
+		img = (unsigned char *)GetBinkFMVImage((FMVHandle)ftPtr->BinkHandle);
+		if (img)
+		{
+			unsigned int totalRed = 0, totalGreen = 0, totalBlue = 0;
+			unsigned char *s = img;
+			dstPtr = &ftPtr->RGBBuf[0];
+			do
+			{
+				dstPtr[0] = s[0]; dstPtr[1] = s[1]; dstPtr[2] = s[2]; dstPtr[3] = 255;
+				totalRed += s[0]; totalGreen += s[1]; totalBlue += s[2];
+				s += 3; dstPtr += 4;
+			} while (--pixels);
+			FmvColourRed = totalRed/48*16;
+			FmvColourGreen = totalGreen/48*16;
+			FmvColourBlue = totalBlue/48*16;
+
+			pglBindTexture(GL_TEXTURE_2D, ftPtr->ImagePtr->D3DTexture->id);
+			pglTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 128, 96, GL_RGBA, GL_UNSIGNED_BYTE, &ftPtr->RGBBuf[0]);
+		}
+		if (!alive)
+		{
+			CloseBinkFMV((FMVHandle)ftPtr->BinkHandle);
+			ftPtr->BinkHandle = 0;
+			ftPtr->MessageNumber = 0;
+			ftPtr->StaticImageDrawn = 0;
+		}
+		return;
+	}
+
 	// get the next frame into the paletted buffer
 	if (!NextFMVTextureFrame(ftPtr, &ftPtr->PalettedBuf[0]))
 	{
@@ -350,6 +472,12 @@ void UpdateFMVTexture(FMVTEXTURE *ftPtr)
 void ReleaseFMVTexture(FMVTEXTURE *ftPtr)
 {
 	ftPtr->MessageNumber = 0;
+
+	if (ftPtr->BinkHandle)
+	{
+		CloseBinkFMV((FMVHandle)ftPtr->BinkHandle);
+		ftPtr->BinkHandle = 0;
+	}
 
 	//if (FMVTexture[i].SrcTexture)
 	//{

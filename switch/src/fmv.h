@@ -1,6 +1,8 @@
 #ifndef FMV_H
 #define FMV_H
 
+#include <stdint.h>
+
 typedef struct
 {
 	IMAGEHEADER *ImagePtr;
@@ -9,6 +11,9 @@ typedef struct
 	int StaticImageDrawn;
 
 	int MessageNumber;
+
+	/* [Claude 17/12/2026] mensagem em video tocando nesta tela (messageNN.smk pelo bink.c), 0 se nenhuma */
+	uintptr_t BinkHandle;
 
 	// disabled direct3d stuff
 	//LPDIRECTDRAWSURFACE SrcSurface;

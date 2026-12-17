@@ -2078,10 +2078,10 @@ static int MainGame_Update(void) {
 			if (AvP.RestartLevel) menusActive=0;
 			
 			if (AvP.LevelCompleted) {
-				avp_diag("saida: fase concluida, tela de estatisticas");
+				if (!thisLevelHasBeenCompleted)
+					avp_diag("saida: fase concluida, tela de estatisticas");
 				SoundSys_FadeOutFast();
 				DoCompletedLevelStatisticsScreen();
-				avp_diag("saida: estatisticas fechadas");
 				thisLevelHasBeenCompleted = 1;
 			}
 

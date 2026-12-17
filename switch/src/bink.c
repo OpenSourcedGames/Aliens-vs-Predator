@@ -56,6 +56,7 @@ struct binkMovie
 	AVPacket          *packet;
 	BOOL               looping;
 	BOOL               eof;
+	BOOL               blocking; /* filme que para o jogo (logos, intro): pode esperar a fila de audio */
 
 	/* video */
 	int                videoStreamIndex;
@@ -243,8 +244,10 @@ static void QueueAudioFrame(struct binkMovie *m, AVFrame *f)
 		return;
 
 	ReclaimAudioBuffers(m);
-	/* Fila cheia: espera o OpenAL tocar um pedaco (ate 300 ms) em vez de descartar audio, o que
-	 * cortava trechos (falas) quando a decodificacao do video de 60 quadros se atrasava. */
+	/* Fila cheia, so nos filmes que param o jogo: espera o OpenAL tocar um pedaco (ate 300 ms) em
+	 * vez de descartar audio. Musica, fundo do menu e telas na fase nunca esperam: em 17/12/2026 a
+	 * espera valia para todos e derrubou a taxa de quadros do jogo e da abertura. */
+	if (m->blocking)
 	{
 		Uint32 limit = SDL_GetTicks() + 300;
 		while (m->alNumFreeBuffers == 0 && SDL_GetTicks() < limit) {
@@ -523,6 +526,7 @@ void PlayBinkedFMV(char *filenamePtr, int volume)
 		return;
 
 	movie.gain = VolumeToGain(volume);
+	movie.blocking = TRUE;
 	int frames = 0;
 	for (;;) {
 		CheckForWindowsMessages();
