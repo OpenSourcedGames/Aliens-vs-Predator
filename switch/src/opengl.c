@@ -370,6 +370,35 @@ static const char AVP_FRAGMENT_SHADER_SOURCE_NO_COLOR_NO_DISCARD[] =
    "}\n"
    ;
 
+/* [Claude 17/12/2026] Visual Voodoo de volta. O quadro e desenhado acima da resolucao da tela
+ * (supersampling 1,5x) e reduzido aqui. Antes a reducao usava uma unica leitura bilinear por
+ * pixel, que com fator 1,5 aproveita so parte dos pixels internos: o serrilhado e o cintilar
+ * voltavam e o visual macio das placas 3dfx se perdia quando o padrao caiu de 2x para 1,5x.
+ * Agora sao 4 leituras bilineares a meio pixel interno do centro: cada pixel da tela e a media
+ * ponderada de uma area de 3x3 pixels internos (filtro em tenda). Com 2x vira a media exata de
+ * 2x2, e em qualquer fator da a leve suavidade da saida de video das Voodoo. Custo: 4 leituras
+ * de textura por pixel da tela, desprezivel na GPU do Switch. */
+static const char AVP_FRAGMENT_SHADER_SOURCE_RESOLVE[] =
+   SHADER_VERSION
+   SHADER_PRAGMAS
+   SHADER_SETUP
+   "\n"
+   "uniform LOWP sampler2D uTexture;\n"
+   "uniform HIGHP vec2 uTexel;\n"
+   "\n"
+   "varying HIGHP vec2 vTexCoord;\n"
+   "\n"
+   "void main(void)\n"
+   "{\n"
+   "	HIGHP vec2 d = uTexel * 0.5;\n"
+   "	MEDIUMP vec4 c = texture2D( uTexture, vTexCoord + vec2(-d.x, -d.y) );\n"
+   "	c += texture2D( uTexture, vTexCoord + vec2( d.x, -d.y) );\n"
+   "	c += texture2D( uTexture, vTexCoord + vec2(-d.x,  d.y) );\n"
+   "	c += texture2D( uTexture, vTexCoord + vec2( d.x,  d.y) );\n"
+   "	gl_FragColor = c * 0.25;\n"
+   "}\n"
+   ;
+
 enum AVP_VERTEX_SHADER {
 	AVP_VERTEX_SHADER_DEFAULT,
 	AVP_VERTEX_SHADER_NO_TEXTURE,
@@ -385,6 +414,7 @@ enum AVP_FRAGMENT_SHADER {
 	AVP_FRAGMENT_SHADER_NO_SECONDARY,
 	AVP_FRAGMENT_SHADER_NO_SECONDARY_NO_DISCARD,
 	AVP_FRAGMENT_SHADER_NO_COLOR_NO_DISCARD,
+	AVP_FRAGMENT_SHADER_RESOLVE,
 	AVP_FRAGMENT_SHADER_MAX
 };
 
@@ -401,7 +431,8 @@ static const char* AvpFragmentShaderSources[AVP_FRAGMENT_SHADER_MAX] = {
 	AVP_FRAGMENT_SHADER_SOURCE_NO_DISCARD,
 	AVP_FRAGMENT_SHADER_SOURCE_NO_SECONDARY,
 	AVP_FRAGMENT_SHADER_SOURCE_NO_SECONDARY_NO_DISCARD,
-	AVP_FRAGMENT_SHADER_SOURCE_NO_COLOR_NO_DISCARD
+	AVP_FRAGMENT_SHADER_SOURCE_NO_COLOR_NO_DISCARD,
+	AVP_FRAGMENT_SHADER_SOURCE_RESOLVE
 };
 
 struct AvpShaderProgramSource {
@@ -423,6 +454,7 @@ struct AvpShaderProgram {
 	int uTexture;
 	int uFog;      /* [Claude 17/12/2026] neblina: localizacao do uniform */
 	float fogSet;  /* ultimo valor enviado a este programa (-1 = nunca) */
+	int uTexel;    /* [Claude 17/12/2026] resolve: tamanho de 1 pixel interno (so no RESOLVE) */
 };
 
 /* [Claude 17/12/2026] neblina ligada (1) ou desligada (0) para o modo de mistura atual */
@@ -460,6 +492,11 @@ static const struct AvpShaderProgramSource AvpShaderProgramSources[AVP_SHADER_PR
 	{
 		AVP_VERTEX_SHADER_NO_COLOR,
 		AVP_FRAGMENT_SHADER_NO_COLOR_NO_DISCARD
+	},
+	// AVP_SHADER_PROGRAM_RESOLVE
+	{
+		AVP_VERTEX_SHADER_NO_COLOR,
+		AVP_FRAGMENT_SHADER_RESOLVE
 	}
 };
 
@@ -475,6 +512,8 @@ static const unsigned int AvpShaderProgramAttributes[AVP_SHADER_PROGRAM_MAX+1] =
 	// AVP_SHADER_PROGRAM_NO_SECONDARY_NO_DISCARD
 	(1 << OPENGL_VERTEX_ATTRIB_INDEX) | (1 << OPENGL_TEXCOORD_ATTRIB_INDEX) | (1 << OPENGL_COLOR0_ATTRIB_INDEX) | (0 << OPENGL_COLOR1_ATTRIB_INDEX),
 	// AVP_SHADER_PROGRAM_NO_COLOR_NO_DISCARD
+	(1 << OPENGL_VERTEX_ATTRIB_INDEX) | (1 << OPENGL_TEXCOORD_ATTRIB_INDEX) | (0 << OPENGL_COLOR0_ATTRIB_INDEX) | (0 << OPENGL_COLOR1_ATTRIB_INDEX),
+	// AVP_SHADER_PROGRAM_RESOLVE
 	(1 << OPENGL_VERTEX_ATTRIB_INDEX) | (1 << OPENGL_TEXCOORD_ATTRIB_INDEX) | (0 << OPENGL_COLOR0_ATTRIB_INDEX) | (0 << OPENGL_COLOR1_ATTRIB_INDEX),
 	// AVP_SHADER_PROGRAM_MAX
 	0
@@ -728,6 +767,7 @@ static int InitOpenGLPrograms(void) {
 		AvpShaderPrograms[i].uTexture = pglGetUniformLocation(program, "uTexture");
 		AvpShaderPrograms[i].uFog = pglGetUniformLocation(program, "uFog");
 		AvpShaderPrograms[i].fogSet = -1.0f;
+		AvpShaderPrograms[i].uTexel = pglGetUniformLocation(program, "uTexel");
 	}
 
 	return GL_TRUE;
@@ -2216,12 +2256,26 @@ void D3D_FadeDownScreen(int brightness, int colour)
 
 void DrawFullscreenTexture(int texureObject)
 {
+	DrawFullscreenTexture_Resolve(texureObject, 0, 0);
+}
+
+/* [Claude 17/12/2026] Com texWidth/texHeight > 0 usa o filtro de reducao Voodoo
+ * (AVP_FRAGMENT_SHADER_SOURCE_RESOLVE); com 0 copia direto (menus, telas 2D). */
+void DrawFullscreenTexture_Resolve(int texureObject, int texWidth, int texHeight)
+{
 	int j;
 
 	// using a custom texture, so flush now
 	FlushTriangleBuffers(0);
 	CheckTriangleBuffer(4, 0, NULL, TRANSLUCENCY_OFF, -1);
-	SelectProgram(AVP_SHADER_PROGRAM_NO_COLOR_NO_DISCARD);
+	if (texWidth > 0 && texHeight > 0 && pglUniform2f
+	    && AvpShaderPrograms[AVP_SHADER_PROGRAM_RESOLVE].uTexel >= 0) {
+		SelectProgram(AVP_SHADER_PROGRAM_RESOLVE);
+		pglUniform2f(AvpShaderPrograms[AVP_SHADER_PROGRAM_RESOLVE].uTexel,
+		             1.0f / (float)texWidth, 1.0f / (float)texHeight);
+	} else {
+		SelectProgram(AVP_SHADER_PROGRAM_NO_COLOR_NO_DISCARD);
+	}
 	pglBindTexture(GL_TEXTURE_2D, texureObject);
 	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	pglTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -2609,7 +2663,51 @@ void RenderStringVertically(char *stringPtr, int centreX, int bottomY, int colou
 	}
 }
 
-int Hardware_RenderSmallMenuText(char *textPtr, int x, int y, int alpha, enum AVPMENUFORMAT_ID format) 
+/* [Claude 17/12/2026] Tela virtual para textos 2D legiveis (menu de pausa, estatisticas).
+ * No Switch o jogo desenha em coordenadas da tela nativa (1280x720 / 1920x1080), mas a fonte e o
+ * layout dessas telas foram feitos para 640x480: tudo ficava minusculo. Entre Begin e End a tela
+ * passa a ter 'virtualHeight' linhas (largura na mesma proporcao). Todo desenho 2D do HUD converte
+ * coordenadas pelo ScreenDescriptorBlock, entao texto, barras e retangulos crescem juntos, e o
+ * codigo que posiciona pela largura/altura da tela continua centralizado. End restaura a tela
+ * verdadeira; chame-o antes de qualquer coisa que nao seja desenho. */
+static SCREENDESCRIPTORBLOCK VirtualScreenSaved;
+static int VirtualScreenActive = 0;
+
+int AvP_VirtualScreen_Begin(int virtualHeight)
+{
+	int vw;
+
+	if (VirtualScreenActive || virtualHeight <= 0
+	    || ScreenDescriptorBlock.SDB_Height <= virtualHeight)
+		return 0;
+
+	vw = ((ScreenDescriptorBlock.SDB_Width * virtualHeight) / ScreenDescriptorBlock.SDB_Height) & ~1;
+
+	VirtualScreenSaved = ScreenDescriptorBlock;
+	VirtualScreenActive = 1;
+
+	ScreenDescriptorBlock.SDB_Width     = vw;
+	ScreenDescriptorBlock.SDB_Height    = virtualHeight;
+	ScreenDescriptorBlock.SDB_CentreX   = vw/2;
+	ScreenDescriptorBlock.SDB_CentreY   = virtualHeight/2;
+	ScreenDescriptorBlock.SDB_ProjX     = vw/2;
+	ScreenDescriptorBlock.SDB_ProjY     = virtualHeight/2;
+	ScreenDescriptorBlock.SDB_ClipLeft  = 0;
+	ScreenDescriptorBlock.SDB_ClipRight = vw;
+	ScreenDescriptorBlock.SDB_ClipUp    = 0;
+	ScreenDescriptorBlock.SDB_ClipDown  = virtualHeight;
+	return 1;
+}
+
+void AvP_VirtualScreen_End(void)
+{
+	if (VirtualScreenActive) {
+		ScreenDescriptorBlock = VirtualScreenSaved;
+		VirtualScreenActive = 0;
+	}
+}
+
+int Hardware_RenderSmallMenuText(char *textPtr, int x, int y, int alpha, enum AVPMENUFORMAT_ID format)
 {
 	switch(format)
 	{

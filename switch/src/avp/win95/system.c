@@ -493,6 +493,11 @@ extern void AssignAllSBNames();
 
 void RestartLevel()
 {
+	/* [Claude 17/12/2026] Para os sons antes de destruir os objetos: Sound_Stop grava -1 no
+	 * externalRef do objeto dono do som, que depois de DestroyAllStrategyBlocks ja estaria
+	 * liberado (corrupcao do heap, o mesmo crash do fim da fase). */
+	SoundSys_StopAll();
+
 	//get the cd to start again at the beginning of the play list.
 	ResetCDPlayForLevel();
 	
@@ -686,7 +691,9 @@ void ChangeEnvironmentToEnv(I_AVP_ENVIRONMENTS env_to_load)
  
 	GLOBALASSERT(Env_List[env_to_load]);
 
-	Destroy_CurrentEnvironment(); 
+	/* [Claude 17/12/2026] Sons param antes de destruir a fase (ver RestartLevel). */
+	SoundSys_StopAll();
+	Destroy_CurrentEnvironment();
 	/* Patrick: 26/6/97
 	Stop and remove all sounds here */	
 	SoundSys_StopAll();

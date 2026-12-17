@@ -119,6 +119,8 @@ char *GetTextString(enum TEXTSTRING_ID stringID)
 			case TEXTSTRING_MAINMENU_EXITGAME_HELP_NEW: return "Exit the game.";
 			case TEXTSTRING_MAINMENU_CREDITS_NEW: return "Credits";
 			case TEXTSTRING_MAINMENU_CREDITS_HELP_NEW: return "View the credits.";
+			case TEXTSTRING_SWITCH_GRAPHICSMODE_NEW: return "Graphics Mode";
+			case TEXTSTRING_SWITCH_GRAPHICSMODE_HELP_NEW: return "Performance: smoother frame rate. Visual Quality: softer 3dfx Voodoo look (2x supersampling), heavier on the GPU.";
 			default: break;
 		}
 	}

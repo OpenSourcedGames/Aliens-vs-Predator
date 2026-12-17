@@ -76,7 +76,27 @@ AvP_GameStats_Stored DefaultLevelGameStats = {
 #define COLOUR_RED		(0xffff0000)
 #define COLOUR_GREEN	(0xff00ff00)
 
+#if defined(__SWITCH__)
+/* [Claude 17/12/2026] No Switch a tela de estatisticas usa uma tela virtual pequena (letras
+ * grandes); com menos de 400 linhas o espacamento original (12) sobreporia a fonte de 15. */
+#define NEWLINE_SPACING	(15)
+#else
 #define NEWLINE_SPACING	((ScreenDescriptorBlock.SDB_Height<400)? 12:15)
+#endif
+
+/* [Claude 17/12/2026] Altura usada pela ultima tela de estatisticas desenhada (0 = ainda nenhuma). */
+static int StatisticsScreen_LastY = 0;
+
+/* Quantas linhas a tela virtual precisa para caber tudo com as maiores letras possiveis: o
+ * conteudo, um respiro e a frase "aperte um botao" (desenhada em altura-20). Entre 360 e 480:
+ * abaixo de 360 linhas (640 de largura em 16:9) os rotulos longos invadiriam a coluna dos numeros. */
+int StatisticsScreen_VirtualHeight(void)
+{
+	int h = (StatisticsScreen_LastY > 0) ? StatisticsScreen_LastY + 45 : 480;
+	if (h < 360) h = 360;
+	if (h > 480) h = 480;
+	return h;
+}
 
 void CurrentGameStats_Initialise(void)
 {
@@ -838,12 +858,25 @@ void DoFailedLevelStatisticsScreen(void)
 {
 	extern int deathFadeLevel;
 	D3D_FadeDownScreen(deathFadeLevel,0);
+#if defined(__SWITCH__)
+	{
+		/* [Claude 17/12/2026] letras grandes (ver AvP_VirtualScreen_Begin em opengl.c) */
+		extern int AvP_VirtualScreen_Begin(int virtualHeight);
+		AvP_VirtualScreen_Begin(StatisticsScreen_VirtualHeight());
+	}
+#endif
 	DoStatisticsScreen(0);
-	
-	if (!deathFadeLevel) 
+
+	if (!deathFadeLevel)
 	{
 		RenderStringCentred(GetTextString(TEXTSTRING_MULTIPLAYER_PRESSKEYTORESTARTGAME),ScreenDescriptorBlock.SDB_Width/2,ScreenDescriptorBlock.SDB_Height-20,0xffffffff);
 	}
+#if defined(__SWITCH__)
+	{
+		extern void AvP_VirtualScreen_End(void);
+		AvP_VirtualScreen_End();
+	}
+#endif
 
 }
 
@@ -2218,8 +2251,12 @@ extern void DoStatisticsScreen(int completed_level)
 	y+=NEWLINE_SPACING;
 	colour_to_draw=COLOUR_WHITE;
 
+	/* [Claude 17/12/2026] linha seguinte a ultima (inclui a do modo trapaca liberado): a tela
+	 * virtual do proximo quadro e dimensionada por ela (ver StatisticsScreen_VirtualHeight) */
+	StatisticsScreen_LastY = y + NEWLINE_SPACING;
+
 	/* Unlock a cheat mode? */
-	
+
 	if (NotCheating) {
 		if (targets) {
 			if (targets==targetspassed) {

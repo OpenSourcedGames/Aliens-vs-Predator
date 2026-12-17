@@ -808,7 +808,26 @@ extern void AvP_UpdateMenus(void)
 		}
 	}
 
-
+#if defined(__SWITCH__)
+	/* [Claude 17/12/2026] Menu de pausa legivel: a fonte de 15 pixels foi feita para 640x480 e no
+	 * Switch o menu era desenhado em 1280x720 / 1920x1080. Desenha numa tela virtual de 300 linhas
+	 * (533x300): 2,4x maior no portatil e 3,6x na TV. A tela dos controles (mais alta) e qualquer
+	 * menu que nao caiba usam 360 linhas (2x / 3x). A tela verdadeira volta antes de
+	 * ActUponUsersInput, que pode reiniciar a fase ou sair do jogo. */
+	if (AvPMenus.MenusState == MENUSSTATE_INGAMEMENUS)
+	{
+		extern int AvP_VirtualScreen_Begin(int virtualHeight);
+		int vh = 300;
+		if (AvPMenus.CurrentMenu == AVPMENU_ALIENKEYCONFIG
+		 || AvPMenus.CurrentMenu == AVPMENU_MARINEKEYCONFIG
+		 || AvPMenus.CurrentMenu == AVPMENU_PREDATORKEYCONFIG
+		 || AvPMenus.MenuHeight + 30 > vh)
+		{
+			vh = 360;
+		}
+		AvP_VirtualScreen_Begin(vh);
+	}
+#endif
 
 	/* render menu; episode select goes through a separate system */
 	switch (AvPMenus.CurrentMenu)
@@ -930,6 +949,12 @@ extern void AvP_UpdateMenus(void)
 			break;
 		}
 	}
+#if defined(__SWITCH__)
+	{
+		extern void AvP_VirtualScreen_End(void);
+		AvP_VirtualScreen_End();
+	}
+#endif
 	ActUponUsersInput();
 
 }

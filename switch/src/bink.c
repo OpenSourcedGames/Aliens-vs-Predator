@@ -609,11 +609,50 @@ int StartMusicBink(char *filenamePtr, BOOL looping)
 	return musicStarted;
 }
 
+#if defined(__SWITCH__)
+/* [Claude 17/12/2026] Musica das fases mais baixa no modo portatil. As faixas da versao Classic sao
+ * masterizadas altas: na TV ficam boas, mas nos alto-falantes do proprio console estouravam.
+ * No portatil a musica toca a 50% do volume (ajustavel em sdmc:/switch/avp/musica_portatil.txt,
+ * de 0.05 a 1); no dock fica 100%, como antes. O modo e conferido a cada ~1 s, entao encaixar ou
+ * tirar do dock no meio da fase ajusta na hora. Efeitos sonoros nao mudam. */
+static float MusicOutputScale(void)
+{
+	extern int avp_switch_docked(void);
+	static float handheldScale = -1.0f;
+	static float scale = 1.0f;
+	static int lastDocked = -1;
+	static unsigned calls = 0;
+
+	if (handheldScale < 0.0f) {
+		FILE *f = fopen("sdmc:/switch/avp/musica_portatil.txt", "r");
+		float v;
+		handheldScale = 0.5f;
+		if (f) {
+			if (fscanf(f, "%f", &v) == 1 && v >= 0.05f && v <= 1.0f)
+				handheldScale = v;
+			fclose(f);
+		}
+	}
+	if ((calls++ % 60) == 0) {
+		int docked = avp_switch_docked();
+		if (docked != lastDocked) {
+			lastDocked = docked;
+			scale = docked ? 1.0f : handheldScale;
+			avp_diag("musica: modo %s, volume da musica %.0f%%", docked ? "dock (TV)" : "portatil",
+			         scale * 100.0f);
+		}
+	}
+	return scale;
+}
+#else
+static float MusicOutputScale(void) { return 1.0f; }
+#endif
+
 int PlayMusicBink(int volume)
 {
 	if (!musicStarted)
 		return 0;
-	musicMovie.gain = VolumeToGain(volume);
+	musicMovie.gain = VolumeToGain(volume) * MusicOutputScale();
 	if (musicMovie.alInited)
 		alSourcef(musicMovie.alSource, AL_GAIN, musicMovie.gain);
 	if (!BinkUpdateMovie(&musicMovie)) {

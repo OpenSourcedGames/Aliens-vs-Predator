@@ -64,6 +64,7 @@ avpPFNGLVALIDATEPROGRAMPROC pglValidateProgram;
 avpPFNGLVERTEXATTRIBPOINTERPROC pglVertexAttribPointer;
 avpPFNGLUNIFORM1IPROC pglUniform1i;
 avpPFNGLUNIFORM1FPROC pglUniform1f;
+avpPFNGLUNIFORM2FPROC pglUniform2f;
 avpPFNGLUNIFORMMATRIX4FVPROC pglUniformMatrix4fv;
 avpPFNGLUSEPROGRAMPROC pglUseProgram;
 
@@ -213,6 +214,7 @@ void load_ogl_functions(int mode)
 	LoadOGLProc(avpPFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer);
 	LoadOGLProc(avpPFNGLUNIFORM1IPROC, glUniform1i);
 	LoadOGLProc(avpPFNGLUNIFORM1FPROC, glUniform1f);
+	LoadOGLProc(avpPFNGLUNIFORM2FPROC, glUniform2f);
 	LoadOGLProc(avpPFNGLUNIFORMMATRIX4FVPROC, glUniformMatrix4fv);
 	LoadOGLProc(avpPFNGLUSEPROGRAMPROC, glUseProgram);
 

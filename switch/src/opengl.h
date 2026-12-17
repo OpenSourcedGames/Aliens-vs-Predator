@@ -21,11 +21,13 @@ enum AVP_SHADER_PROGRAM {
 	AVP_SHADER_PROGRAM_NO_DISCARD,
 	AVP_SHADER_PROGRAM_NO_SECONDARY_NO_DISCARD,
 	AVP_SHADER_PROGRAM_NO_COLOR_NO_DISCARD,
+	AVP_SHADER_PROGRAM_RESOLVE, /* [Claude 17/12/2026] reducao do supersampling (visual Voodoo) */
 	AVP_SHADER_PROGRAM_MAX
 };
 
 void SelectProgram(enum AVP_SHADER_PROGRAM program);
 void DrawFullscreenTexture(int texureObject);
+void DrawFullscreenTexture_Resolve(int texureObject, int texWidth, int texHeight);
 
 void InitOpenGL(int firsttime);
 void ThisFramesRenderingHasBegun();

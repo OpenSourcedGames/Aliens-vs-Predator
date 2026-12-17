@@ -117,6 +117,7 @@ typedef void (APIENTRY *avpPFNGLVALIDATEPROGRAMPROC)(GLuint);
 typedef void (APIENTRY *avpPFNGLVERTEXATTRIBPOINTERPROC)(GLuint, GLint, GLenum, GLboolean, GLsizei, const GLvoid*);
 typedef void (APIENTRY *avpPFNGLUNIFORM1IPROC)(GLint, GLint);
 typedef void (APIENTRY *avpPFNGLUNIFORM1FPROC)(GLint, GLfloat); /* [Claude 17/12/2026] neblina */
+typedef void (APIENTRY *avpPFNGLUNIFORM2FPROC)(GLint, GLfloat, GLfloat); /* [Claude 17/12/2026] resolve Voodoo */
 typedef void (APIENTRY *avpPFNGLUNIFORMMATRIX4FVPROC)(GLint, GLsizei, GLboolean, const GLfloat*);
 typedef void (APIENTRY *avpPFNGLUSEPROGRAMPROC)(GLuint);
 
@@ -146,6 +147,7 @@ extern avpPFNGLVALIDATEPROGRAMPROC pglValidateProgram;
 extern avpPFNGLVERTEXATTRIBPOINTERPROC pglVertexAttribPointer;
 extern avpPFNGLUNIFORM1IPROC pglUniform1i;
 extern avpPFNGLUNIFORM1FPROC pglUniform1f;
+extern avpPFNGLUNIFORM2FPROC pglUniform2f;
 extern avpPFNGLUNIFORMMATRIX4FVPROC pglUniformMatrix4fv;
 extern avpPFNGLUSEPROGRAMPROC pglUseProgram;
 

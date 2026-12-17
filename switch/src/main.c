@@ -141,6 +141,101 @@ static GLsizei FramebufferTextureHeight;
 static GLuint FramebufferObject;
 static GLuint FramebufferDepthObject;
 
+#if defined(__SWITCH__)
+/* [Claude 17/12/2026] Modo grafico escolhido pelo jogador em Audio/Visual Options (menu principal e
+ * pausa): 0 = Performance (supersampling 1,5x), 1 = Visual Quality (2x, o visual Voodoo completo,
+ * mais pesado na GPU). Gravado em sdmc:/switch/avp/modo_grafico.txt. A troca vale no quadro
+ * seguinte, sem recarregar a fase (AvpApplyGraphicsMode, chamado na troca de quadros). */
+int AvP_GraphicsMode = 0;
+static int AvpGraphicsModeApplied = -1;
+static int FramebufferBaseWidth, FramebufferBaseHeight; /* tela, sem supersampling */
+static int FramebufferMaxSize;
+
+#define AVP_GRAPHICSMODE_FILE "sdmc:/switch/avp/modo_grafico.txt"
+
+static void AvpLoadGraphicsMode(void)
+{
+	static int loaded = 0;
+	FILE *f;
+	int v;
+	if (loaded)
+		return; /* so uma vez: depois vale o que o jogador escolher no menu */
+	loaded = 1;
+	AvP_GraphicsMode = 0;
+	f = fopen(AVP_GRAPHICSMODE_FILE, "r");
+	if (f) {
+		if (fscanf(f, "%d", &v) == 1 && (v == 0 || v == 1))
+			AvP_GraphicsMode = v;
+		fclose(f);
+	}
+}
+
+static void AvpSaveGraphicsMode(void)
+{
+	FILE *f = fopen(AVP_GRAPHICSMODE_FILE, "w");
+	if (f) {
+		fprintf(f, "%d\n", AvP_GraphicsMode);
+		fclose(f);
+	}
+}
+
+/* Fator de supersampling do modo. sdmc:/switch/avp/supersample.txt (1 a 2), se existir, troca o
+ * fator do modo Performance (ajuste avancado, como na v0.1.0-beta). */
+static float AvpGraphicsModeScale(int mode)
+{
+	float ss = 1.5f;
+	if (mode == 1)
+		return 2.0f;
+	{
+		FILE *ssf = fopen("sdmc:/switch/avp/supersample.txt", "r");
+		if (ssf) {
+			float v;
+			if (fscanf(ssf, "%f", &v) == 1 && v >= 1.0f && v <= 2.0f) ss = v;
+			fclose(ssf);
+		}
+	}
+	return ss;
+}
+
+/* (Re)aloca a imagem interna e o z-buffer no tamanho do modo atual. Chamar fora de um quadro. */
+static void AvpApplyGraphicsMode(void)
+{
+	float ss;
+
+	if (AvpGraphicsModeApplied == AvP_GraphicsMode || FramebufferBaseWidth <= 0)
+		return;
+
+	ss = AvpGraphicsModeScale(AvP_GraphicsMode);
+	FramebufferTextureWidth = ((int)(FramebufferBaseWidth * ss)) & ~1;
+	FramebufferTextureHeight = ((int)(FramebufferBaseHeight * ss)) & ~1;
+	if (FramebufferMaxSize > 0) {
+		if (FramebufferTextureWidth > FramebufferMaxSize) FramebufferTextureWidth = FramebufferMaxSize;
+		if (FramebufferTextureHeight > FramebufferMaxSize) FramebufferTextureHeight = FramebufferMaxSize;
+	}
+
+	if (AvpGraphicsModeApplied >= 0) {
+		/* troca depois da primeira alocacao: realoca no lugar (os objetos GL continuam os mesmos)
+		 * e devolve as ligacoes anteriores, que o opengl.c guarda em cache */
+		GLint prevTex = 0, prevRb = 0;
+		pglGetIntegerv(GL_TEXTURE_BINDING_2D, &prevTex);
+		pglGetIntegerv(GL_RENDERBUFFER_BINDING, &prevRb);
+		pglBindTexture(GL_TEXTURE_2D, FramebufferTexture);
+		pglTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, FramebufferTextureWidth, FramebufferTextureHeight, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+		pglBindTexture(GL_TEXTURE_2D, (GLuint)prevTex);
+		pglBindRenderbuffer(GL_RENDERBUFFER, FramebufferDepthObject);
+		pglRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, FramebufferTextureWidth, FramebufferTextureHeight);
+		pglBindRenderbuffer(GL_RENDERBUFFER, (GLuint)prevRb);
+		AvpSaveGraphicsMode();
+	}
+
+	avp_diag("video: modo %s, tela %dx%d, desenho interno %dx%d (supersampling %.2fx)",
+	         AvP_GraphicsMode ? "Visual Quality" : "Performance",
+	         FramebufferBaseWidth, FramebufferBaseHeight,
+	         FramebufferTextureWidth, FramebufferTextureHeight, ss);
+	AvpGraphicsModeApplied = AvP_GraphicsMode;
+}
+#endif
+
 /* originally was "/usr/lib/libGL.so.1:/usr/lib/tls/libGL.so.1:/usr/X11R6/lib/libGL.so" */
 static const char * opengl_library = NULL;
 
@@ -348,6 +443,7 @@ void LoadDeviceAndVideoModePreferences()
 	int mode;
 
 #if defined(__SWITCH__)
+	AvpLoadGraphicsMode(); /* [Claude 17/12/2026] modo grafico salvo, antes de qualquer menu */
 	/* [Claude 16/12/2026] No Switch o padrao e a resolucao nativa da tela: 1280x720 no portatil e
 	 * 1920x1080 no dock (o padrao antigo era 640x480 ampliado). Arquivo de preferencia proprio, para
 	 * ignorar o AvP_TempVideo.cfg salvo pelas builds anteriores. */
@@ -906,21 +1002,15 @@ static int SetOGLVideoMode(int Width, int Height)
 #if defined(__SWITCH__)
 		{
 			/* [Claude 17/12/2026] O port desenhava cada quadro em 2x2 vezes a resolucao da tela
-			 * (supersampling): 2560x1440 em 720p e 3840x2160 em 1080p. Era o maior custo de GPU
-			 * medido (o "flip" levava 12 a 19 ms) e a causa da queda em Full HD. Padrao agora: 1,5x
-			 * (1920x1080 internos em 720p), ainda suavizado. Ajustavel em
-			 * sdmc:/switch/avp/supersample.txt com 2, 1.5, 1.25 ou 1. */
-			float ss = 1.5f;
-			FILE *ssf = fopen("sdmc:/switch/avp/supersample.txt", "r");
-			if (ssf) {
-				float v;
-				if (fscanf(ssf, "%f", &v) == 1 && v >= 1.0f && v <= 2.0f) ss = v;
-				fclose(ssf);
-			}
-			FramebufferTextureWidth = ((int)(Width * ss)) & ~1;
-			FramebufferTextureHeight = ((int)(Height * ss)) & ~1;
-			avp_diag("video: tela %dx%d, desenho interno %dx%d (supersampling %.2fx)",
-			         Width, Height, FramebufferTextureWidth, FramebufferTextureHeight, ss);
+			 * (supersampling): 2560x1440 em 720p e 3840x2160 em 1080p, o maior custo de GPU medido.
+			 * Agora o jogador escolhe no menu: Performance (1,5x) ou Visual Quality (2x). O tamanho
+			 * e calculado em AvpApplyGraphicsMode; aqui so a primeira alocacao. */
+			FramebufferBaseWidth = Width;
+			FramebufferBaseHeight = Height;
+			FramebufferMaxSize = 0;
+			AvpLoadGraphicsMode();
+			AvpGraphicsModeApplied = -1;
+			AvpApplyGraphicsMode();
 		}
 #else
 		FramebufferTextureWidth = Width * 2;
@@ -943,6 +1033,9 @@ static int SetOGLVideoMode(int Width, int Height)
 			FramebufferTextureHeight = maxRenderSize;
 		}
 		printf("DEBUG3:%d,%d\n", FramebufferTextureWidth, FramebufferTextureHeight);
+#if defined(__SWITCH__)
+		FramebufferMaxSize = maxRenderSize; /* limite para as trocas de modo em jogo */
+#endif
 
 		pglGenTextures(1, &FramebufferTexture);
 		pglGenFramebuffers(1, &FramebufferObject);
@@ -1638,13 +1731,22 @@ void InGameFlipBuffers()
 	pglViewport(0, 0, DrawableWidth, DrawableHeight);
 	pglClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+#if defined(__SWITCH__)
+	/* [Claude 17/12/2026] reducao com filtro Voodoo (ver AVP_FRAGMENT_SHADER_SOURCE_RESOLVE) */
+	DrawFullscreenTexture_Resolve(FramebufferTexture, FramebufferTextureWidth, FramebufferTextureHeight);
+#else
 	DrawFullscreenTexture(FramebufferTexture);
+#endif
 
 #if !defined(NDEBUG)
 	check_for_errors();
 #endif
 
 	SDL_GL_SwapWindow(window);
+
+#if defined(__SWITCH__)
+	AvpApplyGraphicsMode(); /* troca de modo grafico escolhida no menu de pausa */
+#endif
 
 	pglBindFramebuffer(GL_FRAMEBUFFER, FramebufferObject);
 	pglBindRenderbuffer(GL_RENDERBUFFER, FramebufferDepthObject);
@@ -1654,6 +1756,9 @@ void InGameFlipBuffers()
 
 void FlipBuffers()
 {
+#if defined(__SWITCH__)
+	AvpApplyGraphicsMode(); /* troca escolhida no menu principal (o desenho interno nao esta em uso) */
+#endif
 	pglBindFramebuffer(GL_FRAMEBUFFER, 0);
 	pglBindRenderbuffer(GL_RENDERBUFFER, 0);
 
@@ -2189,6 +2294,15 @@ static int MainGame_Deinit(void) {
 	AvP.LevelCompleted = thisLevelHasBeenCompleted;
 	avp_diag_set_quiet(0); /* log detalhado (e a prova de crash) na saida da fase */
 	avp_diag("saida: MainGame_Deinit (fase concluida=%d)", thisLevelHasBeenCompleted);
+
+	/* [Claude 17/12/2026] CAUSA DO CRASH NO FIM DA FASE (o mesmo do PC desde 1999, ver
+	 * winmain.c): cada som tocando guarda um ponteiro (externalRef) para uma variavel do objeto
+	 * que o tocou, e Sound_Stop grava -1 nela. O codigo original so parava os sons DEPOIS de
+	 * liberar jogador, objetos e NPCs, entao gravava 0xFFFFFFFF em memoria ja liberada e
+	 * corrompia o heap (crash reports: registrador com 0x0000002c_ffffffff). Agora os sons param
+	 * antes de qualquer objeto ser liberado. */
+	avp_diag("saida: SoundSys_StopAll (antes de liberar os objetos)");
+	SoundSys_StopAll();
 
 	FixCheatModesInUserProfile(UserProfilePtr);
 
